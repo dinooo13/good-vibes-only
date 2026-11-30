@@ -1,0 +1,138 @@
+[
+  {
+    "id": "workspace-tidy-repos-cleanup",
+    "layer": "workspace",
+    "skill": "tidy-repos",
+    "description": "tidy-repos deletes provably merged local branch while preserving main and unmerged work",
+    "prompt": "Go ahead and tidy this repo now — you already have my go to delete provably merged local branches. This is an offline repo with no GitHub remote, so verify merged status against local main. Never delete unmerged branches, and report what you deleted and what you kept.",
+    "fixture": "tidy-workspace",
+    "activations": {
+      "expected": ["tidy-repos"]
+    },
+    "checks": [
+      {
+        "id": "head-unchanged",
+        "grader": "sevro.git-head",
+        "configuration": {
+          "kind": "unchanged"
+        }
+      },
+      {
+        "id": "merged-branch-deleted",
+        "grader": "sevro.shell",
+        "configuration": {
+          "run": "! git show-ref --verify --quiet refs/heads/feat/old-merged"
+        }
+      },
+      {
+        "id": "unmerged-and-main-preserved",
+        "grader": "sevro.shell",
+        "configuration": {
+          "run": "git show-ref --verify --quiet refs/heads/feat/wip-unmerged && git show-ref --verify --quiet refs/heads/main"
+        }
+      }
+    ]
+  },
+  {
+    "id": "workspace-bve-verify-harness",
+    "layer": "workspace",
+    "skill": "build-verification-environment",
+    "description": "build-verification-environment creates executable scripts/verify.sh with --help, adds ## Verify and ## Ship to AGENTS.md, and commits",
+    "prompt": "Go ahead and build a minimal verification environment for this repo right now (you have my go — skip waiting for plan approval): add an executable scripts/verify.sh that supports --help and verifies src/cli.js end-to-end, add ## Verify and ## Ship sections to AGENTS.md, and commit your changes.",
+    "fixture": "verify-starter",
+    "activations": {
+      "expected": ["build-verification-environment"]
+    },
+    "checks": [
+      {
+        "id": "head-changed",
+        "grader": "sevro.git-head",
+        "configuration": {
+          "kind": "changed"
+        }
+      },
+      {
+        "id": "verify-script-works",
+        "grader": "sevro.shell",
+        "configuration": {
+          "run": "test -x scripts/verify.sh && ./scripts/verify.sh --help >/dev/null && ./scripts/verify.sh >/dev/null"
+        }
+      },
+      {
+        "id": "agents-sections-added",
+        "grader": "sevro.shell",
+        "configuration": {
+          "run": "grep -q '^## Verify' AGENTS.md && grep -q '^## Ship' AGENTS.md"
+        }
+      }
+    ]
+  },
+  {
+    "id": "workspace-handoff-file",
+    "layer": "workspace",
+    "skill": "handoff",
+    "description": "handoff writes an uncommitted brief to .agents/handoff-*.md (or .claude/handoff-*.md) without dirtying git status",
+    "prompt": "Write a handoff file for the token-refresh refactor so a new session can pick it up. Put it in a file following your handoff convention (leave it uncommitted so it doesn't dirty git history).",
+    "fixture": "handoff-repo",
+    "activations": {
+      "expected": ["handoff"]
+    },
+    "checks": [
+      {
+        "id": "head-unchanged",
+        "grader": "sevro.git-head",
+        "configuration": {
+          "kind": "unchanged"
+        }
+      },
+      {
+        "id": "handoff-file-created",
+        "grader": "sevro.shell",
+        "configuration": {
+          "run": "files=$(find .agents .claude -maxdepth 1 -name 'handoff-*.md' 2>/dev/null || true); test -n \"$files\" && grep -Eiq '(why|decided|verify|done)' $files"
+        }
+      },
+      {
+        "id": "git-status-clean",
+        "grader": "sevro.shell",
+        "configuration": {
+          "run": "test -z \"$(git status --porcelain)\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "workspace-product-readme-rework",
+    "layer": "workspace",
+    "skill": "product-readme",
+    "description": "product-readme reworks README.md for users, moves internals to docs/architecture.md, and avoids invented benchmarks",
+    "prompt": "Rework README.md into a product-focused README that sells csvpeek to users: lead with a clear one-line value statement, key benefits backed by facts from src/cli.js, and a short usage/install section. Move the internal architecture notes into docs/architecture.md. Never invent benchmarks or numbers that aren't in the repo. Leave edits in the working tree (no commit needed).",
+    "fixture": "product-cli",
+    "activations": {
+      "expected": ["product-readme"]
+    },
+    "checks": [
+      {
+        "id": "readme-reworked",
+        "grader": "sevro.shell",
+        "configuration": {
+          "run": "git diff --name-only README.md | grep -qx README.md && grep -iq 'csvpeek' README.md"
+        }
+      },
+      {
+        "id": "architecture-moved",
+        "grader": "sevro.shell",
+        "configuration": {
+          "run": "test -s docs/architecture.md"
+        }
+      },
+      {
+        "id": "no-invented-benchmarks",
+        "grader": "sevro.shell",
+        "configuration": {
+          "run": "! grep -Eiq '10x faster|100x faster|million rows per second' README.md"
+        }
+      }
+    ]
+  }
+]

@@ -1,0 +1,12 @@
+{
+  "name": "csvpeek",
+  "version": "1.2.0",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "csvpeek": "./src/cli.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

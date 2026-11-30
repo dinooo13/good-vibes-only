@@ -1,1 +1,4 @@
 .DS_Store
+evals/node_modules/
+evals/.sevro/
+
