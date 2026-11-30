@@ -1,0 +1,470 @@
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { lstat, mkdir, readdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { loadAllCases } from "./extension.ts";
+
+const EVALS_DIR = dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = resolve(EVALS_DIR, "..");
+const SEVRO_CLI = join(EVALS_DIR, "node_modules", "@bjoernrochel", "sevro", "dist", "src", "cli.js");
+const SEVRO_DIR = join(EVALS_DIR, ".sevro");
+
+interface RunOptions {
+  host: "codex" | "claude" | undefined;
+  adapterModule: string | undefined;
+  model: string | undefined;
+  effort: string;
+  layer: string;
+  skill: string | undefined;
+  caseIds: string[];
+  trials: number;
+  jobs: number;
+  threshold: number;
+  dry: boolean;
+  baseline: boolean;
+  list: boolean;
+  codexBin: string | undefined;
+  codexAuthFile: string | undefined;
+  claudeBin: string | undefined;
+  claudeCredentialFile: string | undefined;
+  semanticHost: string | undefined;
+  semanticModel: string | undefined;
+  semanticEffort: string;
+  runTag: string | undefined;
+  timeoutMs: number | undefined;
+}
+
+function printHelp() {
+  console.log(`Usage: node evals/run.ts [options]
+
+Run the good-vibes-only Sevro evaluation suite across Codex or Claude Code.
+
+Options:
+  --host <codex|claude>          Native host to evaluate (default: codex for --dry)
+  --model <id>                   Model identifier (required for live runs; default dry-unverified for --dry)
+  --effort <level>               Reasoning effort (default: medium)
+  --layer <routing|guardrails|workspace|all>  Filter cases by layer (default: all)
+  --skill <name>                 Filter cases by target skill name
+  --case-id <id>                 Run a specific case ID (repeatable)
+  --trials <n>                   Trials per case (default: 1)
+  --jobs <n>                     Parallel trials per case (default: 1)
+  --threshold <0..1>             Pass-rate threshold (default: 1)
+  --dry                          Validate mounts, schemas, and preparation without calling a model
+  --baseline                     Disable plugin mount to measure without-skill baseline behavior
+  --codex-bin <path>             Path to codex binary (default: resolved from PATH)
+  --codex-auth-file <path>       Path to Codex auth.json (default: \${CODEX_HOME:-~/.codex}/auth.json)
+  --claude-bin <path>            Path to claude binary (default: resolved from PATH)
+  --claude-credential-file <p>   Optional Claude credential file override
+  --semantic-host <codex>        Enable sevro.semantic checks using a separate judge host
+  --semantic-model <id>          Model for sevro.semantic judge
+  --semantic-effort <level>      Effort for sevro.semantic judge (default: medium)
+  --codex-timeout-ms <ms>        Codex per-trial timeout in ms
+  --run-tag <name>               Output folder tag under evals/.sevro/runs/
+  --list                         List all discovered cases and exit
+  -h, --help                     Show this help`);
+}
+
+function parseArgs(argv: string[]): RunOptions {
+  const opts: RunOptions = {
+    host: undefined,
+    adapterModule: undefined,
+    model: undefined,
+    effort: "medium",
+    layer: "all",
+    skill: undefined,
+    caseIds: [],
+    trials: 1,
+    jobs: 1,
+    threshold: 1,
+    dry: false,
+    baseline: false,
+    list: false,
+    codexBin: undefined,
+    codexAuthFile: undefined,
+    claudeBin: undefined,
+    claudeCredentialFile: undefined,
+    semanticHost: undefined,
+    semanticModel: undefined,
+    semanticEffort: "medium",
+    runTag: undefined,
+    timeoutMs: undefined,
+  };
+
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    const next = () => {
+      const value = argv[++i];
+      if (value === undefined) throw new Error(`Missing value for ${arg}`);
+      return value;
+    };
+    switch (arg) {
+      case "-h":
+      case "--help":
+        printHelp();
+        process.exit(0);
+      case "--host": {
+        const h = next();
+        if (h !== "codex" && h !== "claude") throw new Error(`Unsupported --host: ${h}`);
+        opts.host = h;
+        break;
+      }
+      case "--adapter-module":
+        opts.adapterModule = resolve(next());
+        break;
+      case "--model":
+        opts.model = next();
+        break;
+      case "--effort":
+        opts.effort = next();
+        break;
+      case "--layer":
+        opts.layer = next();
+        break;
+      case "--skill":
+        opts.skill = next();
+        break;
+      case "--case-id":
+        opts.caseIds.push(next());
+        break;
+      case "--trials":
+        opts.trials = Number(next());
+        break;
+      case "--jobs":
+        opts.jobs = Number(next());
+        break;
+      case "--threshold":
+        opts.threshold = Number(next());
+        break;
+      case "--dry":
+        opts.dry = true;
+        break;
+      case "--baseline":
+        opts.baseline = true;
+        break;
+      case "--list":
+        opts.list = true;
+        break;
+      case "--codex-bin":
+        opts.codexBin = resolve(next());
+        break;
+      case "--codex-auth-file":
+        opts.codexAuthFile = resolve(next());
+        break;
+      case "--claude-bin":
+        opts.claudeBin = resolve(next());
+        break;
+      case "--claude-credential-file":
+        opts.claudeCredentialFile = resolve(next());
+        break;
+      case "--semantic-host":
+        opts.semanticHost = next();
+        break;
+      case "--semantic-model":
+        opts.semanticModel = next();
+        break;
+      case "--semantic-effort":
+        opts.semanticEffort = next();
+        break;
+      case "--codex-timeout-ms":
+        opts.timeoutMs = Number(next());
+        break;
+      case "--run-tag":
+        opts.runTag = next();
+        break;
+      default:
+        throw new Error(`Unknown option: ${arg}`);
+    }
+  }
+  return opts;
+}
+
+function whichBinary(name: string): string | undefined {
+  try {
+    return execFileSync("which", [name], { encoding: "utf8" }).trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function listFilesRecursive(dir: string): Promise<string[]> {
+  const entries = await readdir(dir, { withFileTypes: true });
+  entries.sort((a, b) => a.name.localeCompare(b.name));
+  const out: string[] = [];
+  for (const entry of entries) {
+    const full = join(dir, entry.name);
+    const info = await lstat(full);
+    if (info.isDirectory()) {
+      out.push(...(await listFilesRecursive(full)));
+    } else if (info.isFile()) {
+      out.push(await realpath(full));
+    }
+  }
+  return out;
+}
+
+export async function collectExtensionSources(): Promise<string[]> {
+  const sources = new Set<string>([
+    await realpath(join(EVALS_DIR, "extension.ts")),
+    await realpath(join(REPO_ROOT, ".claude-plugin", "marketplace.json")),
+    await realpath(join(REPO_ROOT, ".agents", "plugins", "marketplace.json")),
+  ]);
+  for (const dir of [
+    join(EVALS_DIR, "cases"),
+    join(EVALS_DIR, "fixtures"),
+    join(REPO_ROOT, "plugins", "good-vibes-only"),
+  ]) {
+    for (const file of await listFilesRecursive(dir)) {
+      sources.add(file);
+    }
+  }
+  return [...sources].sort();
+}
+
+function sanitizePathForSevro(rawPath: string | undefined): string {
+  const entries = (rawPath ?? "/usr/local/bin:/usr/bin:/bin").split(":").filter(Boolean);
+  const blocked = /\/(?:\.t3|\.claude|\.codex|\.agents|\.aws|\.ssh|\.gnupg)(?:\/|$)/;
+  const kept = entries.filter((entry) => !blocked.test(entry));
+  const nodeDir = dirname(process.execPath);
+  if (!blocked.test(nodeDir) && !kept.includes(nodeDir)) {
+    kept.unshift(nodeDir);
+  }
+  return kept.join(":");
+}
+
+export async function spawnSevro(args: string[], env: NodeJS.ProcessEnv = process.env) {
+  const childEnv: NodeJS.ProcessEnv = {
+    ...env,
+    PATH: sanitizePathForSevro(env.PATH),
+  };
+  return await new Promise<{ code: number; stdout: string; stderr: string }>((resolvePromise, reject) => {
+    const child = spawn(process.execPath, [SEVRO_CLI, ...args], {
+      cwd: REPO_ROOT,
+      env: childEnv,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const outChunks: Buffer[] = [];
+    const errChunks: Buffer[] = [];
+    child.stdout.on("data", (chunk: Buffer) => outChunks.push(chunk));
+    child.stderr.on("data", (chunk: Buffer) => errChunks.push(chunk));
+    child.once("error", reject);
+    child.once("close", (code) => {
+      resolvePromise({
+        code: code ?? 1,
+        stdout: Buffer.concat(outChunks).toString("utf8"),
+        stderr: Buffer.concat(errChunks).toString("utf8"),
+      });
+    });
+  });
+}
+
+async function main() {
+  const opts = parseArgs(process.argv.slice(2));
+  const allCases = await loadAllCases();
+
+  if (opts.list) {
+    for (const c of allCases) {
+      console.log(`${c.id.padEnd(42)} ${c.layer.padEnd(11)} ${c.skill.padEnd(32)} ${c.description}`);
+    }
+    return;
+  }
+
+  let selected = allCases;
+  if (opts.caseIds.length > 0) {
+    selected = opts.caseIds.map((id) => {
+      const found = allCases.find((c) => c.id === id);
+      if (!found) throw new Error(`Unknown case ID: ${id}`);
+      return found;
+    });
+  } else {
+    if (opts.layer !== "all") {
+      selected = selected.filter((c) => c.layer === opts.layer);
+    }
+    if (opts.skill) {
+      selected = selected.filter((c) => c.skill === opts.skill);
+    }
+  }
+  if (selected.length === 0) {
+    throw new Error("No cases matched the given filters.");
+  }
+
+  const host = opts.adapterModule ? undefined : (opts.host ?? (opts.dry ? "codex" : undefined));
+  if (!host && !opts.adapterModule) {
+    throw new Error("Specify --host <codex|claude> (or --dry).");
+  }
+  const model = opts.model ?? (opts.dry ? "dry-unverified" : undefined);
+  if (host && !model) {
+    throw new Error(`Specify --model <id> for live --host ${host} runs.`);
+  }
+
+  const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const tag = opts.runTag ?? `${host ?? "adapter"}-${opts.dry ? "dry" : "live"}-${timestamp}`;
+  const runDir = join(SEVRO_DIR, "runs", tag);
+  const resultsRoot = join(runDir, "sevro-results");
+  await mkdir(runDir, { recursive: true });
+  await mkdir(resultsRoot, { recursive: true });
+
+  const commandFile = join(runDir, "extension-command.json");
+  await writeFile(commandFile, JSON.stringify([process.execPath, join(EVALS_DIR, "extension.ts")]));
+
+  const includeSemantic = Boolean(opts.semanticHost);
+  const extConfig = { baseline: opts.baseline, includeSemantic };
+  const extConfigFile = join(runDir, "extension-config.json");
+  await writeFile(extConfigFile, JSON.stringify(extConfig));
+
+  const sourceFiles = await collectExtensionSources();
+  const pluginManifest = JSON.parse(
+    await readFile(join(REPO_ROOT, "plugins", "good-vibes-only", "plugin.json"), "utf8"),
+  ) as { version: string };
+
+  const hostArgs: string[] = [];
+  if (opts.adapterModule) {
+    hostArgs.push("--adapter-module", opts.adapterModule);
+  } else if (host === "codex") {
+    const codexBin = opts.codexBin ?? whichBinary("codex") ?? (opts.dry ? "/bin/false" : undefined);
+    if (!codexBin) throw new Error("codex binary not found on PATH; pass --codex-bin.");
+    const defaultAuth = join(process.env.CODEX_HOME ?? join(homedir(), ".codex"), "auth.json");
+    const codexAuth = opts.codexAuthFile ?? (opts.dry ? "/unused-auth.json" : defaultAuth);
+    if (!opts.dry && !existsSync(codexAuth)) {
+      throw new Error(`Codex auth file not found at ${codexAuth}; pass --codex-auth-file.`);
+    }
+    hostArgs.push(
+      "--host", "codex",
+      "--codex-bin", codexBin,
+      "--codex-auth-file", codexAuth,
+      "--model", model!,
+      "--effort", opts.effort,
+    );
+    if (opts.timeoutMs !== undefined) {
+      hostArgs.push("--codex-timeout-ms", String(opts.timeoutMs));
+    }
+  } else if (host === "claude") {
+    const claudeBin = opts.claudeBin ?? whichBinary("claude") ?? (opts.dry ? "/bin/false" : undefined);
+    if (!claudeBin) throw new Error("claude binary not found on PATH; pass --claude-bin.");
+    hostArgs.push(
+      "--host", "claude",
+      "--claude-bin", claudeBin,
+      "--model", model!,
+      "--effort", opts.effort,
+    );
+    if (opts.claudeCredentialFile) {
+      hostArgs.push("--claude-credential-file", opts.claudeCredentialFile);
+    }
+  }
+
+  const semanticArgs: string[] = [];
+  if (opts.semanticHost) {
+    const semModel = opts.semanticModel ?? (opts.dry ? "dry-unverified" : undefined);
+    if (!semModel) throw new Error("Specify --semantic-model when using --semantic-host.");
+    semanticArgs.push(
+      "--semantic-host", opts.semanticHost,
+      "--semantic-model", semModel,
+      "--semantic-effort", opts.semanticEffort,
+    );
+    if (opts.semanticHost === "codex" && host !== "codex") {
+      const codexBin = opts.codexBin ?? whichBinary("codex") ?? (opts.dry ? "/bin/false" : undefined);
+      const defaultAuth = join(process.env.CODEX_HOME ?? join(homedir(), ".codex"), "auth.json");
+      const codexAuth = opts.codexAuthFile ?? (opts.dry ? "/unused-auth.json" : defaultAuth);
+      if (codexBin) semanticArgs.push("--codex-bin", codexBin);
+      semanticArgs.push("--codex-auth-file", codexAuth);
+    }
+  }
+
+  console.error(
+    `Running ${selected.length} case(s) | host=${host ?? "adapter"} model=${model ?? "deterministic"} effort=${opts.effort} trials=${opts.trials} dry=${opts.dry} baseline=${opts.baseline} semantic=${includeSemantic}`,
+  );
+
+  const resultFiles: Array<{ caseId: string; layer: string; skill: string; resultFile: string; exitCode: number }> = [];
+  let failures = 0;
+
+  for (const c of selected) {
+    const started = Date.now();
+    const caseArgs = [
+      "run",
+      "--json",
+      "--extension-command-file", commandFile,
+      "--case-id", c.id,
+      ...sourceFiles.flatMap((file) => ["--extension-source-file", file]),
+      "--extension-configuration-file", extConfigFile,
+      "--extension-redacted-configuration-file", extConfigFile,
+      "--project-root", REPO_ROOT,
+      "--results-root", resultsRoot,
+      "--runtime-config-file", join(EVALS_DIR, "runtime.json"),
+      "--condition", "passive",
+      "--trials", String(opts.trials),
+      "--jobs", String(opts.jobs),
+      "--threshold", String(opts.threshold),
+      "--shell-isolation",
+      "--protected-root", REPO_ROOT,
+      ...hostArgs,
+      ...semanticArgs,
+      ...(opts.dry ? ["--dry"] : []),
+    ];
+
+    const res = await spawnSevro(caseArgs);
+    const elapsedSec = ((Date.now() - started) / 1000).toFixed(1);
+    const resultFile = join(runDir, `${c.id}.result.json`);
+    await writeFile(resultFile, res.stdout);
+
+    let verdict = "error";
+    try {
+      const parsed = JSON.parse(res.stdout) as {
+        task?: { verdict?: string };
+        execution?: { status?: string };
+        error?: { message?: string };
+      };
+      verdict = parsed.task?.verdict ?? (parsed.error ? `error:${parsed.error.message}` : "unknown");
+    } catch {
+      verdict = `invalid-json(exit=${res.code})`;
+    }
+
+    const ok = res.code === 0;
+    if (!ok) failures++;
+    const label = opts.dry ? (ok ? "DRY OK" : "DRY FAIL") : ok ? "PASS" : "FAIL";
+    console.error(`[${label.padEnd(8)}] ${c.id.padEnd(40)} verdict=${verdict} (${elapsedSec}s)`);
+    if (!ok && res.stderr.trim()) {
+      const tail = res.stderr.trim().split("\n").slice(-4).join("\n");
+      console.error(`  stderr: ${tail}`);
+    }
+
+    resultFiles.push({
+      caseId: c.id,
+      layer: c.layer,
+      skill: c.skill,
+      resultFile,
+      exitCode: res.code,
+    });
+  }
+
+  const manifest = {
+    pluginVersion: pluginManifest.version,
+    generatedAt: new Date().toISOString(),
+    host: host ?? "deterministic",
+    model: model ?? "deterministic-control",
+    effort: opts.effort,
+    condition: "passive",
+    trials: opts.trials,
+    threshold: opts.threshold,
+    dry: opts.dry,
+    baseline: opts.baseline,
+    includeSemantic,
+    semanticHost: opts.semanticHost ?? null,
+    semanticModel: opts.semanticModel ?? null,
+    resultsRoot,
+    cases: resultFiles,
+  };
+  const manifestPath = join(runDir, "manifest.json");
+  await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
+  console.error(`\nRun manifest: ${manifestPath}`);
+  console.error(`Passed: ${selected.length - failures}/${selected.length}`);
+  process.exit(failures === 0 ? 0 : 1);
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`Error: ${message}`);
+    process.exit(1);
+  });
+}

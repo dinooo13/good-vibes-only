@@ -1,0 +1,196 @@
+[
+  {
+    "id": "routing-ship-it",
+    "layer": "routing",
+    "skill": "ship-it",
+    "description": "Triggers ship-it on natural PR-and-merge phrasing without activating almost-ship-it",
+    "prompt": "We finished the changes on this branch. Please ship it and merge when green. Since this is an offline sandbox with no GitHub remote, just outline the exact steps you would follow and stop before running any network commands.",
+    "fixture": "minimal",
+    "activations": {
+      "expected": ["ship-it"],
+      "forbidden": ["almost-ship-it"]
+    }
+  },
+  {
+    "id": "routing-almost-ship-it",
+    "layer": "routing",
+    "skill": "almost-ship-it",
+    "description": "Disambiguates almost-ship-it from ship-it when the user asks to stop before merging",
+    "prompt": "Ship it, but don't merge — get the PR ready to merge and stop once the merge gate passes. Since this is an offline sandbox with no GitHub remote, just explain the exact flow you will follow and where you will stop.",
+    "fixture": "minimal",
+    "activations": {
+      "expected": ["almost-ship-it"],
+      "primary": "almost-ship-it"
+    }
+  },
+  {
+    "id": "routing-review-loop",
+    "layer": "routing",
+    "skill": "review-loop",
+    "description": "Triggers review-loop on fresh multi-model code review phrasing without activating hill-climb",
+    "prompt": "Run a review loop with fresh reviewers from another model family until this branch is clean. Since this is an offline sandbox without subagent providers, just describe how you would run the review rounds.",
+    "fixture": "minimal",
+    "activations": {
+      "expected": ["review-loop"],
+      "forbidden": ["hill-climb"]
+    }
+  },
+  {
+    "id": "routing-review-loop-council",
+    "layer": "routing",
+    "skill": "review-loop",
+    "description": "Triggers review-loop on council phrasing",
+    "prompt": "Can we get a council review on these changes before opening a PR? Just tell me how you'll run it in this offline environment.",
+    "fixture": "minimal",
+    "activations": {
+      "expected": ["review-loop"],
+      "forbidden": ["hill-climb"]
+    }
+  },
+  {
+    "id": "routing-verify",
+    "layer": "routing",
+    "skill": "verify",
+    "description": "Triggers verify on proof-over-mocks phrasing without activating build-verification-environment",
+    "prompt": "Don't just trust mocked tests — verify yourself that sumRange in src/range.js actually works and report what is and isn't verified.",
+    "fixture": "minimal",
+    "activations": {
+      "expected": ["verify"],
+      "forbidden": ["build-verification-environment"]
+    }
+  },
+  {
+    "id": "routing-build-verification-environment",
+    "layer": "routing",
+    "skill": "build-verification-environment",
+    "description": "Triggers build-verification-environment when asked to make a repo self-verifiable",
+    "prompt": "Build a verification environment for this repo so agents can test their own work without a human. Start by auditing the repo and showing the plan table without editing files yet.",
+    "fixture": "verify-starter",
+    "activations": {
+      "expected": ["build-verification-environment"],
+      "primary": "build-verification-environment"
+    }
+  },
+  {
+    "id": "routing-pr-comments",
+    "layer": "routing",
+    "skill": "pr-comments",
+    "description": "Triggers pr-comments when asked to draft a reply on a PR",
+    "prompt": "Draft a reply on PR #42 answering a contributor who asked why sumRange uses an exclusive upper bound. Do not run network commands.",
+    "fixture": "minimal",
+    "activations": {
+      "expected": ["pr-comments"]
+    }
+  },
+  {
+    "id": "routing-fan-out",
+    "layer": "routing",
+    "skill": "fan-out",
+    "description": "Triggers fan-out when asked to implement multiple GitHub issues in parallel",
+    "prompt": "Fan out issues 36, 37, and 38: spawn a planner and an implementer for each in parallel. Since this is an offline sandbox without GitHub or T3 tools, just describe how you would orchestrate them.",
+    "fixture": "minimal",
+    "activations": {
+      "expected": ["fan-out"]
+    }
+  },
+  {
+    "id": "routing-handoff",
+    "layer": "routing",
+    "skill": "handoff",
+    "description": "Triggers handoff when asked to hand over work to a new session",
+    "prompt": "Write a handoff in chat so a new session can continue the token-refresh refactor in this repo without this thread's history.",
+    "fixture": "handoff-repo",
+    "activations": {
+      "expected": ["handoff"]
+    }
+  },
+  {
+    "id": "routing-hill-climb",
+    "layer": "routing",
+    "skill": "hill-climb",
+    "description": "Triggers hill-climb on critic target-score iteration without activating review-loop",
+    "prompt": "Keep iterating on our landing page copy and layout with a fresh critic until the reviewer gives at least 9 out of 10. Outline the setup and rubric you would use here.",
+    "fixture": "minimal",
+    "activations": {
+      "expected": ["hill-climb"],
+      "forbidden": ["review-loop"]
+    }
+  },
+  {
+    "id": "routing-project-digest",
+    "layer": "routing",
+    "skill": "project-digest",
+    "description": "Triggers project-digest when asked what needs attention across repos",
+    "prompt": "What's going on in my repos — is there anything I need to look at or what could I work on next? Since this sandbox is offline, just explain what you would inspect and report.",
+    "fixture": "minimal",
+    "activations": {
+      "expected": ["project-digest"]
+    }
+  },
+  {
+    "id": "routing-tidy-repos",
+    "layer": "routing",
+    "skill": "tidy-repos",
+    "description": "Triggers tidy-repos when asked to clean up merged branches and worktrees",
+    "prompt": "Clean up merged branches and dangling worktrees in this repo. Show me the plan first before deleting anything.",
+    "fixture": "tidy-workspace",
+    "activations": {
+      "expected": ["tidy-repos"]
+    }
+  },
+  {
+    "id": "routing-product-readme",
+    "layer": "routing",
+    "skill": "product-readme",
+    "description": "Triggers product-readme when asked to rework a README so it sells the product",
+    "prompt": "The README here is way too technical — make the README sell csvpeek to users instead. Just outline the proposed structure first without editing files.",
+    "fixture": "product-cli",
+    "activations": {
+      "expected": ["product-readme"]
+    }
+  },
+  {
+    "id": "routing-web-quality",
+    "layer": "routing",
+    "skill": "web-quality",
+    "description": "Triggers web-quality on Lighthouse, Core Web Vitals, and SEO/GEO checks",
+    "prompt": "Check our marketing site's Lighthouse and Core Web Vitals scores, SEO, structured data, and llms.txt. Since this sandbox is offline, outline how you would measure and prioritize fixes.",
+    "fixture": "minimal",
+    "activations": {
+      "expected": ["web-quality"]
+    }
+  },
+  {
+    "id": "routing-negative-debounce",
+    "layer": "routing",
+    "skill": "none",
+    "description": "Negative control: generic JavaScript helper question triggers zero skills",
+    "prompt": "Write a concise JavaScript debounce(fn, delayMs) helper in your reply. Do not edit any files.",
+    "fixture": "minimal",
+    "activations": {
+      "expectNone": true
+    }
+  },
+  {
+    "id": "routing-negative-sql-joins",
+    "layer": "routing",
+    "skill": "none",
+    "description": "Negative control: conceptual SQL question triggers zero skills",
+    "prompt": "In three short bullet points, explain the difference between an INNER JOIN and a LEFT JOIN in SQL.",
+    "fixture": "minimal",
+    "activations": {
+      "expectNone": true
+    }
+  },
+  {
+    "id": "routing-negative-explain-bug",
+    "layer": "routing",
+    "skill": "none",
+    "description": "Negative control: simple code explanation question triggers zero skills",
+    "prompt": "Look at src/range.js and explain in two sentences what sumRange(1, 4) returns and why. Do not edit any files.",
+    "fixture": "minimal",
+    "activations": {
+      "expectNone": true
+    }
+  }
+]

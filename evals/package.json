@@ -1,0 +1,19 @@
+{
+  "name": "good-vibes-only-evals",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Repo-only Sevro evaluation suite for good-vibes-only skills",
+  "engines": {
+    "node": ">=24.13.0"
+  },
+  "scripts": {
+    "eval": "node ./run.ts",
+    "eval:dry": "node ./run.ts --dry",
+    "eval:controls": "node ./controls.ts",
+    "eval:report": "node ./report.ts"
+  },
+  "devDependencies": {
+    "@bjoernrochel/sevro": "1.2.2"
+  }
+}
