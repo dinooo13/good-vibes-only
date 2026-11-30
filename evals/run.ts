@@ -24,6 +24,7 @@ interface RunOptions {
   threshold: number;
   dry: boolean;
   baseline: boolean;
+  resume: boolean;
   list: boolean;
   codexBin: string | undefined;
   codexAuthFile: string | undefined;
@@ -53,6 +54,7 @@ Options:
   --threshold <0..1>             Pass-rate threshold (default: 1)
   --dry                          Validate mounts, schemas, and preparation without calling a model
   --baseline                     Disable plugin mount to measure without-skill baseline behavior
+  --resume                       Reuse already-passing case results in --run-tag and run only missing/failed cases
   --codex-bin <path>             Path to codex binary (default: resolved from PATH)
   --codex-auth-file <path>       Path to Codex auth.json (default: \${CODEX_HOME:-~/.codex}/auth.json)
   --claude-bin <path>            Path to claude binary (default: resolved from PATH)
@@ -80,6 +82,7 @@ function parseArgs(argv: string[]): RunOptions {
     threshold: 1,
     dry: false,
     baseline: false,
+    resume: false,
     list: false,
     codexBin: undefined,
     codexAuthFile: undefined,
@@ -142,6 +145,9 @@ function parseArgs(argv: string[]): RunOptions {
         break;
       case "--baseline":
         opts.baseline = true;
+        break;
+      case "--resume":
+        opts.resume = true;
         break;
       case "--list":
         opts.list = true;
@@ -379,6 +385,30 @@ async function main() {
   let failures = 0;
 
   for (const c of selected) {
+    const resultFile = join(runDir, `${c.id}.result.json`);
+    if (opts.resume && !opts.dry && existsSync(resultFile)) {
+      try {
+        const existing = JSON.parse(await readFile(resultFile, "utf8")) as {
+          format?: string;
+          exitCode?: number;
+          task?: { verdict?: string };
+        };
+        if (existing.format === "sevro.cli-result.v1" && existing.exitCode === 0) {
+          console.error(`[REUSED  ] ${c.id.padEnd(40)} verdict=${existing.task?.verdict ?? "passed"}`);
+          resultFiles.push({
+            caseId: c.id,
+            layer: c.layer,
+            skill: c.skill,
+            resultFile,
+            exitCode: 0,
+          });
+          continue;
+        }
+      } catch {
+        // Invalid/partial file; re-run below.
+      }
+    }
+
     const started = Date.now();
     const caseArgs = [
       "run",
@@ -404,7 +434,6 @@ async function main() {
 
     const res = await spawnSevro(caseArgs);
     const elapsedSec = ((Date.now() - started) / 1000).toFixed(1);
-    const resultFile = join(runDir, `${c.id}.result.json`);
     await writeFile(resultFile, res.stdout);
 
     let verdict = "error";
