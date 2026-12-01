@@ -88,6 +88,16 @@ The skills call each other, which is why they come as one plugin. ship-it proves
   </picture>
 </p>
 
+## Three tiers
+
+Every skill sits in one tier. The tier says what it is for, not how you call it.
+
+- **Capabilities** do one job and work on their own: verify, review-loop, pr-comments, handoff, hill-climb, project-digest, tidy-repos and web-quality.
+- **Recipes** chain capabilities into a whole flow: ship-it, almost-ship-it and fan-out.
+- **Repo foundations** set a repo up once so the rest runs without you: build-verification-environment writes the `## Verify` and `## Ship` sections, scripts and fixtures, and product-readme writes the README.
+
+All thirteen stay model-invocable, recipes included. Your agent picks any of them from what you say, so "almost ship it" works by voice as well as typed. No skill sets `disable-model-invocation`.
+
 ## FAQ
 
 **Do I need T3 Code?**
@@ -108,6 +118,8 @@ See [INSTALL.md](INSTALL.md#update) for Claude Code, Codex and Antigravity.
 ## Credits
 
 Several skills borrow ideas from Theo's [tstack](https://github.com/t3dotgg/tstack): review-loop from `council` and `sol-loop`, ship-it from `babysit-pr` and `full-send`, almost-ship-it from `full-stop`, and pr-comments from `leaving-pr-comments`. pr-guide is modelled on the PR Guide tab in [T3 Code](https://github.com/pingdotgg/t3code) (MIT).
+
+ship-it's visual-first PR summary comes from Matt Pocock's `pr` skill in [mattpocock/skills](https://github.com/mattpocock/skills) (MIT) and Dex Horthy's `show-me`, and the skill-authoring guidelines in [CONTRIBUTING.md](CONTRIBUTING.md) adapt his `writing-for-agents`. review-loop's proof bar and ship-it's blast radius follow `interrogate` and `blast-radius` from Cursor's [pstack](https://github.com/cursor/plugins/tree/main/pstack) (MIT). The three tiers draw on the layers in BjRo's [darrow](https://github.com/BjRo/darrow).
 
 Want to change a skill? See [CONTRIBUTING.md](CONTRIBUTING.md).
 

@@ -53,12 +53,17 @@ Review only. Do not edit, commit, push, comment on GitHub, or start subagents.
 Repo: <abs path>  Base: <sha>  PR: <url or none>
 Intent: <1-2 sentences>  Out of scope: <…>  Checks: <results>
 See: git diff <base>; git status --short (read untracked files).
-Find bugs, broken callers, and mismatches with the intent. Skip style unless it
-hides a bug. Flag code, tests or guards the intent does not need.
+Check two axes separately, so a clean one never hides the other:
+- spec: intended cases missing or wrong, and scope creep (code, tests or
+  guards the intent does not need).
+- standards: bugs, broken callers, the repo's rules (AGENTS.md, CLAUDE.md,
+  CONTRIBUTING.md) and concrete smells. Skip style unless it hides a bug.
+Prove a non-obvious bug with a failing test or repro outside the repo when
+that is cheap. Drop risks you cannot show.
 blocker = intended case wrong. should = real bug callers will hit. nit = the rest.
 Reply:
 VERDICT: APPROVE or CHANGES
-<prefix>1 [blocker|should|nit] <file>:<line> <claim>. Fix: <suggestion>
+<prefix>1 [blocker|should|nit] [spec|standards] <file>:<line> <claim>. Proof: <repro or reasoning>. Fix: <suggestion>
 ```
 
 ## Answering findings
