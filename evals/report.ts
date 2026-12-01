@@ -267,7 +267,12 @@ async function main() {
     const mode = manifest.baseline ? "baseline (no plugin)" : "with plugin";
     const judges: string[] = [];
     if (manifest.includeSemantic && manifest.semanticModel) judges.push(`semantic: ${manifest.semanticModel}`);
-    if (manifest.includeAdvisory && manifest.advisoryModel) judges.push(`advisory: ${manifest.advisoryModel}`);
+    if (manifest.includeAdvisory && manifest.advisoryModel) {
+      const label = manifest.advisoryHost === "council"
+        ? `council @ ${manifest.advisoryEffort ?? "xhigh"}: ${manifest.advisoryModel}`
+        : manifest.advisoryModel;
+      judges.push(`advisory: ${label}`);
+    }
     const judgeSuffix = judges.length > 0 ? ` (${judges.join(", ")})` : "";
     const advValues = [...advisoryByCase.values()];
     const avgQuality = advValues.length > 0

@@ -27,8 +27,10 @@ with one plugin, `good-vibes-only`. Each skill is a folder in
   - Live runs (uses local CLI logins; add `--baseline` to disable plugin mounts
     for with-skill vs. baseline lift, `--resume` to reuse assessed cases,
     `--semantic-host codex --semantic-model <id>` to include `sevro.semantic`
-    propositions, or `--advisory-host codex --advisory-model <id>` for blind
-    Git-diff code-quality scoring 1–5):
+    propositions, `--advisory-host codex --advisory-model <id>` for single-judge
+    blind Git-diff code-quality scoring 1–5, or `--advisory-council` on
+    `--layer coding` for the 3-judge `xhigh` council of `gpt-6.2-sol` +
+    `claude-opus-5-5` + `gemini-4-neon`):
     `node evals/run.ts --host claude --model <id> --effort high --trials 3 --jobs 3`
     `node evals/run.ts --host codex --model <id> --effort medium --trials 3 --jobs 3`
   - Publish sanitized summary (pass `--baseline-manifest` alongside `--manifest`
