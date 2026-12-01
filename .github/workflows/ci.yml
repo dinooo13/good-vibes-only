@@ -2,7 +2,7 @@ name: CI
 
 # No paths filter, so the check can be required on main: GitHub leaves a
 # required check whose workflow a paths filter skipped waiting for good.
-# It takes well under a minute and needs no secrets.
+# It takes a couple of minutes and needs no secrets.
 on:
   push:
     branches: [main]
@@ -14,9 +14,14 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: evals/package-lock.json
       - name: Marketplace, plugin manifests and skill frontmatter
         run: scripts/check-plugins.sh
       - name: Claude Code's plugin validator
@@ -28,7 +33,7 @@ jobs:
           for p in plugins/*/; do claude plugin validate "$p"; done
       - name: Antigravity's plugin validator
         # Needs no login. Not --strict: install.sh always fetches latest agy,
-        # so new warnings in a CLI release shouldn't turn main red on their own.
+        # so new warnings in a CLI release shouldn't turn main red on its own.
         run: |
           curl -fsSL https://antigravity.google/cli/install.sh | bash
           export PATH="$HOME/.local/bin:$PATH"
@@ -39,3 +44,23 @@ jobs:
         # Offline: locks live in a temp dir, and a throwaway repo with a
         # worktree checks that both share one lock.
         run: tests/build-verification-environment.sh
+      - name: Sevro eval dry-run and deterministic controls
+        # Free, no model credentials: validates plugin mounts for Codex and
+        # Claude, case schemas, extension grading, and isolated shell/git-head
+        # checks against offline fixtures.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap socat
+          if [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || true)" = "1" ]; then
+            printf '%s\n' \
+              'abi <abi/4.0>,' \
+              'include <tunables/global>' \
+              '' \
+              'profile bwrap /usr/bin/bwrap flags=(unconfined) {' \
+              '  userns,' \
+              '  include if exists <local/bwrap>' \
+              '}' | sudo tee /etc/apparmor.d/bwrap >/dev/null
+            sudo systemctl reload apparmor
+          fi
+          npm --prefix evals ci --no-fund --no-audit
+          node evals/controls.ts --require-claude

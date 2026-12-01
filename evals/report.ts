@@ -50,6 +50,7 @@ are never included.
 
 Options:
   --manifest <path>   Run manifest produced by evals/run.ts (repeatable)
+  --note <text>       Optional run note appended under Notes (repeatable)
   --out <path>        Output Markdown path (default: evals/RESULTS.md)
   -h, --help          Show this help`);
 }
@@ -77,7 +78,7 @@ function formatPassRate(row: SevroReportRow | undefined, fallbackTrials: number,
   const rate = row.taskPassRate;
   if (typeof rate === "number") {
     const passed = Math.round(rate * trials);
-    return `${passed}/${trials} (${Math.round(rate * 100)}%)`;
+    return `${passed}/${trials}, ${Math.round(rate * 100)}%`;
   }
   return row.task ?? (exitCode === 0 ? "passed" : "failed");
 }
@@ -90,6 +91,7 @@ function isPassed(row: SevroReportRow | undefined, exitCode: number): boolean {
 async function main() {
   const argv = process.argv.slice(2);
   const manifestPaths: string[] = [];
+  const notes: string[] = [];
   let outPath = join(EVALS_DIR, "RESULTS.md");
 
   for (let i = 0; i < argv.length; i++) {
@@ -102,6 +104,10 @@ async function main() {
       const value = argv[++i];
       if (!value) throw new Error("Missing path after --manifest");
       manifestPaths.push(resolve(value));
+    } else if (arg === "--note") {
+      const value = argv[++i];
+      if (!value) throw new Error("Missing text after --note");
+      notes.push(value);
     } else if (arg === "--out") {
       const value = argv[++i];
       if (!value) throw new Error("Missing path after --out");
@@ -186,6 +192,13 @@ async function main() {
         return `${icon} (${rate})`;
       });
       lines.push(`| \`${c.caseId}\` | \`${c.skill}\` | ${cells.join(" | ")} |`);
+    }
+  }
+
+  if (notes.length > 0) {
+    lines.push("", "## Notes", "");
+    for (const note of notes) {
+      lines.push(`- ${note}`);
     }
   }
 
