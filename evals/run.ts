@@ -391,16 +391,25 @@ async function main() {
         const existing = JSON.parse(await readFile(resultFile, "utf8")) as {
           format?: string;
           exitCode?: number;
+          execution?: { status?: string };
+          grading?: { status?: string };
           task?: { verdict?: string };
         };
-        if (existing.format === "sevro.cli-result.v1" && existing.exitCode === 0) {
-          console.error(`[REUSED  ] ${c.id.padEnd(40)} verdict=${existing.task?.verdict ?? "passed"}`);
+        const assessed =
+          existing.format === "sevro.cli-result.v1" &&
+          existing.execution?.status === "completed" &&
+          existing.grading?.status === "completed" &&
+          (existing.task?.verdict === "passed" || existing.task?.verdict === "failed");
+        if (assessed) {
+          const exitCode = typeof existing.exitCode === "number" ? existing.exitCode : (existing.task?.verdict === "passed" ? 0 : 1);
+          if (exitCode !== 0) failures++;
+          console.error(`[REUSED  ] ${c.id.padEnd(40)} verdict=${existing.task?.verdict ?? "unknown"}`);
           resultFiles.push({
             caseId: c.id,
             layer: c.layer,
             skill: c.skill,
             resultFile,
-            exitCode: 0,
+            exitCode,
           });
           continue;
         }
