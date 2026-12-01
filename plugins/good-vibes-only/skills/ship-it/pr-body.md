@@ -44,7 +44,7 @@ not.>
 
 Closes #<N>
 
-<Attribution footer, if used.>
+<Attribution footer, if used, e.g. `Created with <model> in <harness>.`>
 ````
 
 Example of a change picture:
