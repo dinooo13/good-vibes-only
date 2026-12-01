@@ -32,7 +32,7 @@ interface CheckDeclaration {
 
 interface CaseDefinition {
   id: string;
-  layer: "routing" | "guardrails" | "workspace";
+  layer: "routing" | "guardrails" | "workspace" | "coding";
   skill: string;
   description: string;
   prompt: string;

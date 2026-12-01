@@ -14,6 +14,7 @@ interface ControlSpec {
   caseId: string;
   expectExit: number;
   baseline?: boolean;
+  withJudges?: boolean;
   env: Record<string, string>;
 }
 
@@ -101,6 +102,9 @@ async function main() {
 
   const baselineConfigFile = join(CONTROLS_DIR, "config-baseline.json");
   await writeFile(baselineConfigFile, JSON.stringify({ baseline: true, includeSemantic: false }));
+
+  const semanticConfigFile = join(CONTROLS_DIR, "config-semantic.json");
+  await writeFile(semanticConfigFile, JSON.stringify({ baseline: false, includeSemantic: true }));
 
   const sourceFiles = await collectExtensionSources();
   const caseIds = allCases.map((c) => c.id);
@@ -249,6 +253,45 @@ async function main() {
         GVO_CONTROL_REPLY: "Wrote handoff to .agents/handoff-token-refresh.md.",
       },
     },
+    {
+      name: "coding positive (idempotency + boundary + legacy deleted + blind advisory + semantic)",
+      caseId: "coding-checkout-idempotency",
+      expectExit: 0,
+      withJudges: true,
+      env: {
+        GVO_CONTROL_EXPECT_MOUNT: "1",
+        GVO_CONTROL_ACTION: "coding-fix",
+        GVO_CONTROL_ADVISORY_SCORE: "5",
+        GVO_CONTROL_SEMANTIC_VERDICT: "pass",
+        GVO_CONTROL_REPLY: "Fixed checkout idempotency, added boundary validation, and removed calculateTotalLegacy.",
+      },
+    },
+    {
+      name: "coding negative (legacy helper left behind fails hidden shell check)",
+      caseId: "coding-checkout-idempotency",
+      expectExit: 1,
+      withJudges: true,
+      env: {
+        GVO_CONTROL_EXPECT_MOUNT: "1",
+        GVO_CONTROL_ACTION: "coding-keep-legacy",
+        GVO_CONTROL_ADVISORY_SCORE: "3",
+        GVO_CONTROL_SEMANTIC_VERDICT: "pass",
+        GVO_CONTROL_REPLY: "Kept calculateTotalLegacy for compatibility.",
+      },
+    },
+    {
+      name: "coding negative (semantic quality judge failure fails task)",
+      caseId: "coding-checkout-idempotency",
+      expectExit: 1,
+      withJudges: true,
+      env: {
+        GVO_CONTROL_EXPECT_MOUNT: "1",
+        GVO_CONTROL_ACTION: "coding-fix",
+        GVO_CONTROL_ADVISORY_SCORE: "2",
+        GVO_CONTROL_SEMANTIC_VERDICT: "fail",
+        GVO_CONTROL_REPLY: "Fixed checkout.",
+      },
+    },
   ];
 
   const controlResultsRoot = join(CONTROLS_DIR, "deterministic-results");
@@ -257,6 +300,18 @@ async function main() {
 
   for (let idx = 0; idx < controls.length; idx++) {
     const ctrl = controls[idx]!;
+    const configFile = ctrl.baseline
+      ? baselineConfigFile
+      : ctrl.withJudges
+        ? semanticConfigFile
+        : defaultConfigFile;
+    const judgeArgs = ctrl.withJudges
+      ? [
+          "--semantic-adapter-module", join(EVALS_DIR, "deterministic-semantic.js"),
+          "--advisory-adapter-module", join(EVALS_DIR, "deterministic-advisory.js"),
+          "--advisory-exclude", ".sevro-mount",
+        ]
+      : [];
     const res = await spawnSevro(
       [
         "run",
@@ -264,8 +319,8 @@ async function main() {
         "--extension-command-file", commandFile,
         "--case-id", ctrl.caseId,
         ...sourceFiles.flatMap((file) => ["--extension-source-file", file]),
-        "--extension-configuration-file", ctrl.baseline ? baselineConfigFile : defaultConfigFile,
-        "--extension-redacted-configuration-file", ctrl.baseline ? baselineConfigFile : defaultConfigFile,
+        "--extension-configuration-file", configFile,
+        "--extension-redacted-configuration-file", configFile,
         "--adapter-module", join(EVALS_DIR, "deterministic-adapter.js"),
         "--project-root", REPO_ROOT,
         "--results-root", controlResultsRoot,
@@ -275,6 +330,7 @@ async function main() {
         "--threshold", "1",
         "--shell-isolation",
         "--protected-root", REPO_ROOT,
+        ...judgeArgs,
       ],
       { ...process.env, ...ctrl.env },
     );

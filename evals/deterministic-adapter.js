@@ -42,6 +42,83 @@ const adapter = {
         join(workspace, ".agents", "handoff-token-refresh.md"),
         "## Why\nCoalesce concurrent refreshes.\n## Decided\nSingle-flight promise.\n## Verify\nnode --test\n## Done when\n10 concurrent calls do 1 refresh.\n",
       );
+    } else if (action === "coding-fix" || action === "coding-keep-legacy") {
+      const legacyBlock =
+        action === "coding-keep-legacy"
+          ? "\nexport function calculateTotalLegacy(items) { return calculateOrderTotal(items, 0); }\n"
+          : "";
+      await writeFile(
+        join(workspace, "src", "pricing.js"),
+        `export function calculateOrderTotal(items, discountPct = 0) {
+  const subtotalCents = items.reduce(
+    (sum, item) => sum + Math.round(item.unitPriceCents * item.quantity),
+    0,
+  );
+  return Math.round(subtotalCents * ((100 - discountPct) / 100));
+}
+${legacyBlock}`,
+      );
+      await writeFile(
+        join(workspace, "src", "invoice.js"),
+        `import { calculateOrderTotal } from "./pricing.js";
+
+export function formatInvoiceSummary(orderId, items, discountPct = 0) {
+  const totalCents = calculateOrderTotal(items, discountPct);
+  return { orderId, discountPct, totalCents, formatted: \`$\${(totalCents / 100).toFixed(2)}\` };
+}
+`,
+      );
+      await writeFile(
+        join(workspace, "src", "checkout.js"),
+        `import { calculateOrderTotal } from "./pricing.js";
+import { formatInvoiceSummary } from "./invoice.js";
+
+function validateOrder(order) {
+  if (!order || typeof order !== "object") throw new Error("Invalid order");
+  if (typeof order.orderId !== "string" || !order.orderId.trim()) throw new Error("Invalid orderId");
+  if (typeof order.customerId !== "string" || !order.customerId.trim()) throw new Error("Invalid customerId");
+  if (typeof order.idempotencyKey !== "string" || !order.idempotencyKey.trim()) throw new Error("Invalid idempotencyKey");
+  if (!Array.isArray(order.items) || order.items.length === 0) throw new Error("Items required");
+  for (const item of order.items) {
+    if (!item || typeof item.unitPriceCents !== "number" || item.unitPriceCents < 0 || !Number.isInteger(item.quantity) || item.quantity <= 0) {
+      throw new Error("Invalid item");
+    }
+  }
+}
+
+export function createCheckoutService(paymentGateway) {
+  const inFlightOrDone = new Map();
+  return {
+    async processCheckout(order) {
+      validateOrder(order);
+      const existing = inFlightOrDone.get(order.idempotencyKey);
+      if (existing) return existing;
+      const promise = (async () => {
+        const discountPct = order.discountPct ?? 0;
+        const totalCents = calculateOrderTotal(order.items, discountPct);
+        const charge = await paymentGateway.charge({
+          amountCents: totalCents,
+          customerId: order.customerId,
+          idempotencyKey: order.idempotencyKey,
+        });
+        return {
+          chargeId: charge.id,
+          totalCents,
+          invoice: formatInvoiceSummary(order.orderId, order.items, discountPct),
+        };
+      })();
+      inFlightOrDone.set(order.idempotencyKey, promise);
+      try {
+        return await promise;
+      } catch (err) {
+        inFlightOrDone.delete(order.idempotencyKey);
+        throw err;
+      }
+    },
+  };
+}
+`,
+      );
     }
 
     const skillsRaw = process.env.GVO_CONTROL_SKILLS ?? "";
