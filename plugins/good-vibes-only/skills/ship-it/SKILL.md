@@ -37,10 +37,13 @@ At the end, propose a section with the lines `Verify`, `Merge`,
    filing:
    - Rebase onto `origin/<default>`.
    - Follow the repo's title style.
-   - Write the description problem first, in the user's words, then the fix in
-     two or three sentences, how you proved it, the review-loop table,
-     `Closes #N`, and an attribution footer if used (e.g.
-     `Created with <model> in <harness>.`).
+   - Write the description with [pr-body.md](pr-body.md): the problem in the
+     user's words, then the change shown as the smallest picture that makes
+     it clear (an ASCII call tree, a file tree, a structural `diff` or
+     pseudocode) with at most two sentences, `## Merge Danger` (door and
+     blast radius), your proof, the review-loop table, rejected alternatives
+     in a collapsed `<details>` block, `Closes #N`, and an attribution footer
+     if used (e.g. `Created with <model> in <harness>.`).
    - Check the PR for secrets.
 
    Open a real PR, not a draft. Prefer T3's `pull_request_*` and `ci_*` tools
