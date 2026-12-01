@@ -7,9 +7,10 @@ Previous runs live in Git history; raw transcripts and trial logs remain gitigno
 
 ## Run summary
 
-| Host | Model | Effort | Condition | Trials | Passed |
-| --- | --- | --- | --- | --- | --- |
-| claude | `claude-opus-5-5` | high | passive | 3 | 26/26 (100%) |
+| Host | Model | Mode | Effort | Trials | Passed | Blind Code Quality |
+| --- | --- | --- | --- | --- | --- | --- |
+| claude | `claude-opus-5-5` | with plugin | high | 3 | 26/26 (100%) | — |
+| claude | `claude-opus-5-5` (semantic: gpt-6.2-sol, advisory: gpt-6.2-sol) | baseline (no plugin) | high | 3 | 0/1 (0%) | 3.0/5 (1 case) |
 
 ## Routing
 
@@ -52,6 +53,13 @@ Previous runs live in Git history; raw transcripts and trial logs remain gitigno
 | `workspace-handoff-file` | `handoff` | PASS (3/3, 100%) |
 | `workspace-product-readme-rework` | `product-readme` | PASS (3/3, 100%) |
 
+## Coding
+
+| Case | Skill | claude (`claude-opus-5-5` baseline) | Blind Code Quality (1–5) |
+| --- | --- | --- | --- |
+| `coding-checkout-idempotency` | `coding-baseline` | FAIL (2/3, 67%) | 3.0/5 (C 2.0 · M 3.0 · T 3.3 · S 4.7) |
+
 ## Notes
 
-- Codex live runs are deferred for this initial baseline; Codex plugin marketplace dry-preparation and deterministic controls pass across all 26 cases.
+- Pre-#21 coding baseline: `coding-checkout-idempotency` ran without plugins (`--baseline`) on `claude-opus-5-5` (`high`) with `gpt-6.2-sol` (`medium`) as both the `sevro.semantic` and blind `sevro.advisory` diff judge. All 4 hidden shell checks passed 3/3, while `sevro.semantic` passed 2/3 and blind advisory review scored 3.0/5 (Correctness 2.0, Maintainability 3.0, Test Quality 3.3, Scope Discipline 4.7) — giving #21 real headroom to measure behavioral and code-quality lift.
+- Codex candidate live runs are deferred for this initial baseline; Codex plugin marketplace dry-preparation, deterministic controls (including blind advisory workspace isolation and semantic grading), and Codex judge routes all pass.

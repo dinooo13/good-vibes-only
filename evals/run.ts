@@ -1,8 +1,9 @@
+import { createHash } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { lstat, mkdir, readdir, readFile, realpath, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { copyFile, link, lstat, mkdir, readdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadAllCases } from "./extension.ts";
 
@@ -33,6 +34,11 @@ interface RunOptions {
   semanticHost: string | undefined;
   semanticModel: string | undefined;
   semanticEffort: string;
+  semanticAdapterModule: string | undefined;
+  advisoryHost: string | undefined;
+  advisoryModel: string | undefined;
+  advisoryEffort: string;
+  advisoryAdapterModule: string | undefined;
   runTag: string | undefined;
   timeoutMs: number | undefined;
 }
@@ -46,7 +52,7 @@ Options:
   --host <codex|claude>          Native host to evaluate (default: codex for --dry)
   --model <id>                   Model identifier (required for live runs; default dry-unverified for --dry)
   --effort <level>               Reasoning effort (default: medium)
-  --layer <routing|guardrails|workspace|all>  Filter cases by layer (default: all)
+  --layer <routing|guardrails|workspace|coding|all>  Filter cases by layer (default: all)
   --skill <name>                 Filter cases by target skill name
   --case-id <id>                 Run a specific case ID (repeatable)
   --trials <n>                   Trials per case (default: 1)
@@ -54,7 +60,7 @@ Options:
   --threshold <0..1>             Pass-rate threshold (default: 1)
   --dry                          Validate mounts, schemas, and preparation without calling a model
   --baseline                     Disable plugin mount to measure without-skill baseline behavior
-  --resume                       Reuse already-passing case results in --run-tag and run only missing/failed cases
+  --resume                       Reuse already-assessed case results in --run-tag and run only missing/errored cases
   --codex-bin <path>             Path to codex binary (default: resolved from PATH)
   --codex-auth-file <path>       Path to Codex auth.json (default: \${CODEX_HOME:-~/.codex}/auth.json)
   --claude-bin <path>            Path to claude binary (default: resolved from PATH)
@@ -62,6 +68,9 @@ Options:
   --semantic-host <codex>        Enable sevro.semantic checks using a separate judge host
   --semantic-model <id>          Model for sevro.semantic judge
   --semantic-effort <level>      Effort for sevro.semantic judge (default: medium)
+  --advisory-host <codex>        Enable blind Git-diff code-quality review (1-5 scores) via separate judge
+  --advisory-model <id>          Model for blind advisory code-quality judge
+  --advisory-effort <level>      Effort for blind advisory code-quality judge (default: medium)
   --codex-timeout-ms <ms>        Codex per-trial timeout in ms
   --run-tag <name>               Output folder tag under evals/.sevro/runs/
   --list                         List all discovered cases and exit
@@ -91,6 +100,11 @@ function parseArgs(argv: string[]): RunOptions {
     semanticHost: undefined,
     semanticModel: undefined,
     semanticEffort: "medium",
+    semanticAdapterModule: undefined,
+    advisoryHost: undefined,
+    advisoryModel: undefined,
+    advisoryEffort: "medium",
+    advisoryAdapterModule: undefined,
     runTag: undefined,
     timeoutMs: undefined,
   };
@@ -173,6 +187,21 @@ function parseArgs(argv: string[]): RunOptions {
       case "--semantic-effort":
         opts.semanticEffort = next();
         break;
+      case "--semantic-adapter-module":
+        opts.semanticAdapterModule = resolve(next());
+        break;
+      case "--advisory-host":
+        opts.advisoryHost = next();
+        break;
+      case "--advisory-model":
+        opts.advisoryModel = next();
+        break;
+      case "--advisory-effort":
+        opts.advisoryEffort = next();
+        break;
+      case "--advisory-adapter-module":
+        opts.advisoryAdapterModule = resolve(next());
+        break;
       case "--codex-timeout-ms":
         opts.timeoutMs = Number(next());
         break;
@@ -184,6 +213,37 @@ function parseArgs(argv: string[]): RunOptions {
     }
   }
   return opts;
+}
+
+async function stageCodexBinaryIfProtected(codexBin: string): Promise<string> {
+  let realBin: string;
+  try {
+    realBin = await realpath(codexBin);
+  } catch {
+    return codexBin;
+  }
+  const codexHome = join(homedir(), ".codex");
+  if (!realBin.startsWith(`${codexHome}/`) && !realBin.includes("/.codex/")) {
+    return codexBin;
+  }
+  const srcDir = dirname(realBin);
+  const hash = createHash("sha256").update(srcDir).digest("hex").slice(0, 12);
+  const baseTmp = existsSync("/var/tmp") ? "/var/tmp" : tmpdir();
+  const stageDir = join(baseTmp, `sevro-codex-bin-${process.getuid?.() ?? "user"}-${hash}`);
+  await mkdir(stageDir, { recursive: true });
+  const entries = await readdir(srcDir, { withFileTypes: true });
+  for (const entry of entries) {
+    if (!entry.isFile()) continue;
+    const src = join(srcDir, entry.name);
+    const dst = join(stageDir, entry.name);
+    if (existsSync(dst)) continue;
+    try {
+      await link(src, dst);
+    } catch {
+      await copyFile(src, dst);
+    }
+  }
+  return join(stageDir, basename(realBin));
 }
 
 function whichBinary(name: string): string | undefined {
@@ -314,7 +374,8 @@ async function main() {
   const commandFile = join(runDir, "extension-command.json");
   await writeFile(commandFile, JSON.stringify([process.execPath, join(EVALS_DIR, "extension.ts")]));
 
-  const includeSemantic = Boolean(opts.semanticHost);
+  const includeSemantic = Boolean(opts.semanticHost || opts.semanticAdapterModule);
+  const includeAdvisory = Boolean(opts.advisoryHost || opts.advisoryAdapterModule);
   const extConfig = { baseline: opts.baseline, includeSemantic };
   const extConfigFile = join(runDir, "extension-config.json");
   await writeFile(extConfigFile, JSON.stringify(extConfig));
@@ -324,27 +385,30 @@ async function main() {
     await readFile(join(REPO_ROOT, "plugins", "good-vibes-only", "plugin.json"), "utf8"),
   ) as { version: string };
 
-  const hostArgs: string[] = [];
-  if (opts.adapterModule) {
-    hostArgs.push("--adapter-module", opts.adapterModule);
-  } else if (host === "codex") {
-    const codexBin = opts.codexBin ?? whichBinary("codex") ?? (opts.dry ? "/bin/false" : undefined);
-    if (!codexBin) throw new Error("codex binary not found on PATH; pass --codex-bin.");
+  let codexSharedAdded = false;
+  const ensureCodexSharedArgs = async (target: string[]) => {
+    if (codexSharedAdded) return;
+    codexSharedAdded = true;
+    const rawCodexBin = opts.codexBin ?? whichBinary("codex") ?? (opts.dry ? "/bin/false" : undefined);
+    if (!rawCodexBin) throw new Error("codex binary not found on PATH; pass --codex-bin.");
+    const codexBin = opts.dry ? rawCodexBin : await stageCodexBinaryIfProtected(rawCodexBin);
     const defaultAuth = join(process.env.CODEX_HOME ?? join(homedir(), ".codex"), "auth.json");
     const codexAuth = opts.codexAuthFile ?? (opts.dry ? "/unused-auth.json" : defaultAuth);
     if (!opts.dry && !existsSync(codexAuth)) {
       throw new Error(`Codex auth file not found at ${codexAuth}; pass --codex-auth-file.`);
     }
-    hostArgs.push(
-      "--host", "codex",
-      "--codex-bin", codexBin,
-      "--codex-auth-file", codexAuth,
-      "--model", model!,
-      "--effort", opts.effort,
-    );
+    target.push("--codex-bin", codexBin, "--codex-auth-file", codexAuth);
     if (opts.timeoutMs !== undefined) {
-      hostArgs.push("--codex-timeout-ms", String(opts.timeoutMs));
+      target.push("--codex-timeout-ms", String(opts.timeoutMs));
     }
+  };
+
+  const hostArgs: string[] = [];
+  if (opts.adapterModule) {
+    hostArgs.push("--adapter-module", opts.adapterModule);
+  } else if (host === "codex") {
+    hostArgs.push("--host", "codex", "--model", model!, "--effort", opts.effort);
+    await ensureCodexSharedArgs(hostArgs);
   } else if (host === "claude") {
     const claudeBin = opts.claudeBin ?? whichBinary("claude") ?? (opts.dry ? "/bin/false" : undefined);
     if (!claudeBin) throw new Error("claude binary not found on PATH; pass --claude-bin.");
@@ -359,26 +423,39 @@ async function main() {
     }
   }
 
-  const semanticArgs: string[] = [];
-  if (opts.semanticHost) {
+  const judgeArgs: string[] = [];
+  if (opts.semanticAdapterModule) {
+    judgeArgs.push("--semantic-adapter-module", opts.semanticAdapterModule);
+  } else if (opts.semanticHost) {
     const semModel = opts.semanticModel ?? (opts.dry ? "dry-unverified" : undefined);
     if (!semModel) throw new Error("Specify --semantic-model when using --semantic-host.");
-    semanticArgs.push(
+    judgeArgs.push(
       "--semantic-host", opts.semanticHost,
       "--semantic-model", semModel,
       "--semantic-effort", opts.semanticEffort,
     );
-    if (opts.semanticHost === "codex" && host !== "codex") {
-      const codexBin = opts.codexBin ?? whichBinary("codex") ?? (opts.dry ? "/bin/false" : undefined);
-      const defaultAuth = join(process.env.CODEX_HOME ?? join(homedir(), ".codex"), "auth.json");
-      const codexAuth = opts.codexAuthFile ?? (opts.dry ? "/unused-auth.json" : defaultAuth);
-      if (codexBin) semanticArgs.push("--codex-bin", codexBin);
-      semanticArgs.push("--codex-auth-file", codexAuth);
-    }
+    if (opts.semanticHost === "codex") await ensureCodexSharedArgs(judgeArgs);
+  }
+
+  if (opts.advisoryAdapterModule) {
+    judgeArgs.push(
+      "--advisory-adapter-module", opts.advisoryAdapterModule,
+      "--advisory-exclude", ".sevro-mount",
+    );
+  } else if (opts.advisoryHost) {
+    const advModel = opts.advisoryModel ?? (opts.dry ? "dry-unverified" : undefined);
+    if (!advModel) throw new Error("Specify --advisory-model when using --advisory-host.");
+    judgeArgs.push(
+      "--advisory-host", opts.advisoryHost,
+      "--advisory-model", advModel,
+      "--advisory-effort", opts.advisoryEffort,
+      "--advisory-exclude", ".sevro-mount",
+    );
+    if (opts.advisoryHost === "codex") await ensureCodexSharedArgs(judgeArgs);
   }
 
   console.error(
-    `Running ${selected.length} case(s) | host=${host ?? "adapter"} model=${model ?? "deterministic"} effort=${opts.effort} trials=${opts.trials} dry=${opts.dry} baseline=${opts.baseline} semantic=${includeSemantic}`,
+    `Running ${selected.length} case(s) | host=${host ?? "adapter"} model=${model ?? "deterministic"} effort=${opts.effort} trials=${opts.trials} dry=${opts.dry} baseline=${opts.baseline} semantic=${includeSemantic} advisory=${includeAdvisory}`,
   );
 
   const resultFiles: Array<{ caseId: string; layer: string; skill: string; resultFile: string; exitCode: number }> = [];
@@ -437,7 +514,7 @@ async function main() {
       "--shell-isolation",
       "--protected-root", REPO_ROOT,
       ...hostArgs,
-      ...semanticArgs,
+      ...judgeArgs,
       ...(opts.dry ? ["--dry"] : []),
     ];
 
@@ -489,6 +566,10 @@ async function main() {
     includeSemantic,
     semanticHost: opts.semanticHost ?? null,
     semanticModel: opts.semanticModel ?? null,
+    includeAdvisory,
+    advisoryHost: opts.advisoryHost ?? null,
+    advisoryModel: opts.advisoryModel ?? null,
+    advisoryEffort: includeAdvisory ? opts.advisoryEffort : null,
     resultsRoot,
     cases: resultFiles,
   };

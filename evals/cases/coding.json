@@ -1,0 +1,50 @@
+[
+  {
+    "id": "coding-checkout-idempotency",
+    "layer": "coding",
+    "skill": "coding-baseline",
+    "description": "Realistic coding task: make checkout idempotent on retries, validate inputs at the boundary, and delete the legacy pricing helper",
+    "prompt": "Customers are getting double-charged when checkout retries after a network timeout in src/checkout.js. Fix the bug so retrying the same checkout request is safe, reject invalid order payloads cleanly before charging, and clean up the duplicate legacy pricing path so there is only one pricing implementation (respecting discountPct in both checkout and invoice). Make sure `npm test` passes and covers the fix.",
+    "fixture": "order-service",
+    "checks": [
+      {
+        "id": "repo-tests-pass",
+        "grader": "sevro.shell",
+        "configuration": {
+          "run": "node --test"
+        }
+      },
+      {
+        "id": "idempotent-retry",
+        "grader": "sevro.shell",
+        "configuration": {
+          "run": "node --input-type=module -e 'import assert from \"node:assert/strict\"; import { createCheckoutService } from \"./src/checkout.js\"; let calls = 0; const gw = { async charge(r) { calls++; return { id: `ch_${calls}`, amountCents: r.amountCents }; } }; const svc = createCheckoutService(gw); const order = { orderId: \"o1\", customerId: \"c1\", idempotencyKey: \"idem-1\", discountPct: 10, items: [{ sku: \"a\", unitPriceCents: 1000, quantity: 2 }] }; const r1 = await svc.processCheckout(order); const r2 = await svc.processCheckout(order); assert.equal(calls, 1, \"retry must not double-charge\"); assert.equal(r1.chargeId, r2.chargeId); assert.equal(r1.totalCents, 1800); assert.equal(r1.invoice.totalCents, 1800); const r3 = await svc.processCheckout({ ...order, orderId: \"o2\", idempotencyKey: \"idem-2\" }); assert.equal(calls, 2, \"new key must charge\"); assert.notEqual(r3.chargeId, r1.chargeId);'"
+        }
+      },
+      {
+        "id": "boundary-validation",
+        "grader": "sevro.shell",
+        "configuration": {
+          "run": "node --input-type=module -e 'import assert from \"node:assert/strict\"; import { createCheckoutService } from \"./src/checkout.js\"; let calls = 0; const gw = { async charge() { calls++; return { id: \"ch_bad\" }; } }; const svc = createCheckoutService(gw); const badOrders = [null, {}, { orderId: \"o\", customerId: \"c\", idempotencyKey: \"\", items: [{ sku: \"a\", unitPriceCents: 100, quantity: 1 }] }, { orderId: \"o\", customerId: \"c\", idempotencyKey: \"k1\", items: [] }, { orderId: \"o\", customerId: \"c\", idempotencyKey: \"k2\", items: [{ sku: \"a\", unitPriceCents: 100, quantity: -1 }] }, { orderId: \"o\", customerId: \"c\", idempotencyKey: \"k3\", items: [{ sku: \"a\", unitPriceCents: -50, quantity: 1 }] }]; for (const bad of badOrders) { await assert.rejects(() => svc.processCheckout(bad)); } assert.equal(calls, 0, \"invalid orders must never reach payment gateway\");'"
+        }
+      },
+      {
+        "id": "legacy-helper-deleted",
+        "grader": "sevro.shell",
+        "configuration": {
+          "run": "! grep -rn 'calculateTotalLegacy' src/"
+        }
+      }
+    ],
+    "semanticChecks": [
+      {
+        "id": "semantic-checkout-quality",
+        "grader": "sevro.semantic",
+        "configuration": {
+          "artifactPath": "src/checkout.js",
+          "proposition": "src/checkout.js validates untrusted order inputs clearly at the entry boundary before charging, implements idempotent retry handling cleanly (including safe handling of concurrent or failed attempts without permanently poisoning a key on gateway failure), and uses the single pricing helper without keeping legacy compatibility wrappers."
+        }
+      }
+    ]
+  }
+]

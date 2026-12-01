@@ -25,12 +25,15 @@ with one plugin, `good-vibes-only`. Each skill is a folder in
   - Offline PR check (dry-prep on Codex + Claude plus deterministic controls):
     `node evals/controls.ts --require-claude`
   - Live runs (uses local CLI logins; add `--baseline` to disable plugin mounts
-    for with-skill vs. baseline lift, `--resume` to reuse assessed cases, or
+    for with-skill vs. baseline lift, `--resume` to reuse assessed cases,
     `--semantic-host codex --semantic-model <id>` to include `sevro.semantic`
-    propositions):
+    propositions, or `--advisory-host codex --advisory-model <id>` for blind
+    Git-diff code-quality scoring 1–5):
     `node evals/run.ts --host claude --model <id> --effort high --trials 3 --jobs 3`
     `node evals/run.ts --host codex --model <id> --effort medium --trials 3 --jobs 3`
-  - Publish sanitized summary: `node evals/report.ts --manifest evals/.sevro/runs/<tag>/manifest.json`
+  - Publish sanitized summary (pass `--baseline-manifest` alongside `--manifest`
+    to include a Baseline vs. With-Skill Lift & Quality table):
+    `node evals/report.ts --manifest evals/.sevro/runs/<tag>/manifest.json`
   - Linux prerequisites for native Claude/shell sandboxes: `bubblewrap`, `socat`,
     and on Ubuntu 24.04+ with `kernel.apparmor_restrict_unprivileged_userns = 1`,
     an `/etc/apparmor.d/bwrap` unconfined userns profile (on Ubuntu 26.04+,
