@@ -119,7 +119,7 @@ See [INSTALL.md](INSTALL.md#update) for Claude Code, Codex and Antigravity.
 
 Several skills borrow ideas from Theo's [tstack](https://github.com/t3dotgg/tstack): review-loop from `council` and `sol-loop`, ship-it from `babysit-pr` and `full-send`, almost-ship-it from `full-stop`, and pr-comments from `leaving-pr-comments`. pr-guide is modelled on the PR Guide tab in [T3 Code](https://github.com/pingdotgg/t3code) (MIT).
 
-ship-it's visual-first PR summary comes from Matt Pocock's `pr` skill in [mattpocock/skills](https://github.com/mattpocock/skills) (MIT) and Dex Horthy's `show-me`, and the skill-authoring guidelines in [CONTRIBUTING.md](CONTRIBUTING.md) adapt his `writing-for-agents`. review-loop's proof bar and ship-it's blast radius follow `interrogate` and `blast-radius` from Cursor's [pstack](https://github.com/cursor/plugins/tree/main/pstack) (MIT). The three tiers draw on the layers in BjRo's [darrow](https://github.com/BjRo/darrow).
+ship-it's visual-first PR summary comes from Matt Pocock's `pr` skill in [mattpocock/skills](https://github.com/mattpocock/skills) (MIT) and Dex Horthy's [`show-me`](https://github.com/humanlayer/skills/tree/main/plugins/show-me) (MIT). The skill-authoring guidelines in [CONTRIBUTING.md](CONTRIBUTING.md) adapt Matt Pocock's `writing-for-agents`. review-loop's proof bar and ship-it's blast radius follow `interrogate` and `blast-radius` from Cursor's [pstack](https://github.com/cursor/plugins/tree/main/pstack) (MIT). The three tiers draw on the layers in BjRo's [darrow](https://github.com/BjRo/darrow).
 
 Want to change a skill? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
