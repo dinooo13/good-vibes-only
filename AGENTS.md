@@ -19,11 +19,27 @@ with one plugin, `good-vibes-only`. Each skill is a folder in
 - README images: `scripts/readme-shots.sh` and
   `python3 assets/src/fan-out-diagram.py`, then look at every image in light
   and dark, and at the rendered README on the branch's GitHub page.
+- Skill evals (repo-only Sevro suite under `evals/`, Node `>=24.13.0`; never
+  shipped in `plugins/good-vibes-only/`):
+  - Install once: `npm --prefix evals ci`
+  - Offline PR check (dry-prep on Codex + Claude plus deterministic controls):
+    `node evals/controls.ts --require-claude`
+  - Live runs (uses local CLI logins; add `--baseline` to disable plugin mounts
+    for with-skill vs. baseline lift, `--resume` to reuse assessed cases, or
+    `--semantic-host codex --semantic-model <id>` to include `sevro.semantic`
+    propositions):
+    `node evals/run.ts --host claude --model <id> --effort high --trials 3 --jobs 3`
+    `node evals/run.ts --host codex --model <id> --effort medium --trials 3 --jobs 3`
+  - Publish sanitized summary: `node evals/report.ts --manifest evals/.sevro/runs/<tag>/manifest.json`
+  - Linux prerequisites for native Claude/shell sandboxes: `bubblewrap`, `socat`,
+    and on Ubuntu 24.04+ with `kernel.apparmor_restrict_unprivileged_userns = 1`,
+    an `/etc/apparmor.d/bwrap` unconfined userns profile.
 
 ## Ship
 
-- **Verify:** the checks above. CI runs all of them except Codex and the README
-  images (Antigravity runs without `--strict` in CI).
+- **Verify:** the checks above. CI runs all of them except Codex live/load, live
+  Sevro model trials, and the README images (Antigravity runs without `--strict`
+  in CI; Sevro runs `--dry` and deterministic controls in CI).
 - **Review:** skip review-loop. The user reviews every PR here themselves.
 - **Merge:** rebase only (`gh pr merge --rebase`). GitHub deletes the branch.
   Bump `version` in both `plugins/good-vibes-only/plugin.json` and

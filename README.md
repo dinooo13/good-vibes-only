@@ -98,6 +98,9 @@ Only what you asked for. "Ship it" allows a merge, and only after verify proved 
 **Which models does it use?**
 The newest of each family, never hardcoded IDs: Opus and Gemini Neon at xhigh review side by side (and "council" adds GPT Sol), and Fable plans and Opus builds in fan-out. Name other models in your request or your `CLAUDE.md` / `AGENTS.md` and they win.
 
+**Are the skills evaluated?**
+Yes. A repo-only [Sevro](https://github.com/BjRo/sevro) eval suite under `evals/` tests passive skill routing, disambiguation, negative controls, guardrails, and offline workspace fixtures (nothing under `evals/` ships in the plugin). See the latest sanitized scorecard in [evals/RESULTS.md](evals/RESULTS.md).
+
 **How do I update?**
 See [INSTALL.md](INSTALL.md#update) for Claude Code, Codex and Antigravity.
 
