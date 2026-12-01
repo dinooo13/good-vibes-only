@@ -37,8 +37,9 @@ interface RunOptions {
   semanticAdapterModule: string | undefined;
   advisoryHost: string | undefined;
   advisoryModel: string | undefined;
-  advisoryEffort: string;
+  advisoryEffort: string | undefined;
   advisoryAdapterModule: string | undefined;
+  advisoryCouncil: boolean;
   runTag: string | undefined;
   timeoutMs: number | undefined;
 }
@@ -70,7 +71,8 @@ Options:
   --semantic-effort <level>      Effort for sevro.semantic judge (default: medium)
   --advisory-host <codex>        Enable blind Git-diff code-quality review (1-5 scores) via separate judge
   --advisory-model <id>          Model for blind advisory code-quality judge
-  --advisory-effort <level>      Effort for blind advisory code-quality judge (default: medium)
+  --advisory-effort <level>      Effort for blind advisory judge (default: medium; xhigh for --advisory-council)
+  --advisory-council             Use 3-judge blind review council (gpt-6.2-sol + claude-opus-5-5 + gemini-4-neon at xhigh)
   --codex-timeout-ms <ms>        Codex per-trial timeout in ms
   --run-tag <name>               Output folder tag under evals/.sevro/runs/
   --list                         List all discovered cases and exit
@@ -103,8 +105,9 @@ function parseArgs(argv: string[]): RunOptions {
     semanticAdapterModule: undefined,
     advisoryHost: undefined,
     advisoryModel: undefined,
-    advisoryEffort: "medium",
+    advisoryEffort: undefined,
     advisoryAdapterModule: undefined,
+    advisoryCouncil: false,
     runTag: undefined,
     timeoutMs: undefined,
   };
@@ -201,6 +204,9 @@ function parseArgs(argv: string[]): RunOptions {
         break;
       case "--advisory-adapter-module":
         opts.advisoryAdapterModule = resolve(next());
+        break;
+      case "--advisory-council":
+        opts.advisoryCouncil = true;
         break;
       case "--codex-timeout-ms":
         opts.timeoutMs = Number(next());
@@ -375,7 +381,8 @@ async function main() {
   await writeFile(commandFile, JSON.stringify([process.execPath, join(EVALS_DIR, "extension.ts")]));
 
   const includeSemantic = Boolean(opts.semanticHost || opts.semanticAdapterModule);
-  const includeAdvisory = Boolean(opts.advisoryHost || opts.advisoryAdapterModule);
+  const includeAdvisory = Boolean(opts.advisoryHost || opts.advisoryAdapterModule || opts.advisoryCouncil);
+  const advisoryEffort = opts.advisoryEffort ?? (opts.advisoryCouncil ? "xhigh" : "medium");
   const extConfig = { baseline: opts.baseline, includeSemantic };
   const extConfigFile = join(runDir, "extension-config.json");
   await writeFile(extConfigFile, JSON.stringify(extConfig));
@@ -437,7 +444,20 @@ async function main() {
     if (opts.semanticHost === "codex") await ensureCodexSharedArgs(judgeArgs);
   }
 
-  if (opts.advisoryAdapterModule) {
+  const childEnv: NodeJS.ProcessEnv = { ...process.env };
+  if (opts.advisoryCouncil) {
+    judgeArgs.push(
+      "--advisory-adapter-module", join(EVALS_DIR, "council-advisory.js"),
+      "--advisory-exclude", ".sevro-mount",
+    );
+    childEnv.GVO_COUNCIL_EFFORT = advisoryEffort;
+    const codexBin = opts.codexBin ?? whichBinary("codex");
+    const claudeBin = opts.claudeBin ?? whichBinary("claude");
+    const agyBin = whichBinary("agy");
+    if (codexBin) childEnv.GVO_COUNCIL_CODEX_BIN = codexBin;
+    if (claudeBin) childEnv.GVO_COUNCIL_CLAUDE_BIN = claudeBin;
+    if (agyBin) childEnv.GVO_COUNCIL_AGY_BIN = agyBin;
+  } else if (opts.advisoryAdapterModule) {
     judgeArgs.push(
       "--advisory-adapter-module", opts.advisoryAdapterModule,
       "--advisory-exclude", ".sevro-mount",
@@ -448,7 +468,7 @@ async function main() {
     judgeArgs.push(
       "--advisory-host", opts.advisoryHost,
       "--advisory-model", advModel,
-      "--advisory-effort", opts.advisoryEffort,
+      "--advisory-effort", advisoryEffort,
       "--advisory-exclude", ".sevro-mount",
     );
     if (opts.advisoryHost === "codex") await ensureCodexSharedArgs(judgeArgs);
@@ -518,7 +538,7 @@ async function main() {
       ...(opts.dry ? ["--dry"] : []),
     ];
 
-    const res = await spawnSevro(caseArgs);
+    const res = await spawnSevro(caseArgs, childEnv);
     const elapsedSec = ((Date.now() - started) / 1000).toFixed(1);
     await writeFile(resultFile, res.stdout);
 
@@ -567,9 +587,11 @@ async function main() {
     semanticHost: opts.semanticHost ?? null,
     semanticModel: opts.semanticModel ?? null,
     includeAdvisory,
-    advisoryHost: opts.advisoryHost ?? null,
-    advisoryModel: opts.advisoryModel ?? null,
-    advisoryEffort: includeAdvisory ? opts.advisoryEffort : null,
+    advisoryHost: opts.advisoryCouncil ? "council" : (opts.advisoryHost ?? null),
+    advisoryModel: opts.advisoryCouncil
+      ? "gpt-6.2-sol+claude-opus-5-5+gemini-4-neon"
+      : (opts.advisoryModel ?? null),
+    advisoryEffort: includeAdvisory ? advisoryEffort : null,
     resultsRoot,
     cases: resultFiles,
   };

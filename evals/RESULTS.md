@@ -62,4 +62,5 @@ Previous runs live in Git history; raw transcripts and trial logs remain gitigno
 ## Notes
 
 - Pre-#21 coding baseline: `coding-checkout-idempotency` ran without plugins (`--baseline`) on `claude-opus-5-5` (`high`) with `gpt-6.2-sol` (`medium`) as both the `sevro.semantic` and blind `sevro.advisory` diff judge. All 4 hidden shell checks passed 3/3, while `sevro.semantic` passed 2/3 and blind advisory review scored 3.0/5 (Correctness 2.0, Maintainability 3.0, Test Quality 3.3, Scope Discipline 4.7) — giving #21 real headroom to measure behavioral and code-quality lift.
+- Verified `--advisory-council` (`gpt-6.2-sol` + `claude-opus-5-5` + `gemini-4-neon`, all at `xhigh`) on a 1-trial live check of `coding-checkout-idempotency`: unanimous fail at 3/5 (C2 M4 T3 S4) — `gpt-6.2-sol` 3/5 (C2 M3 T3 S4), `claude-opus-5-5` 3/5 (C3 M4 T3 S4), `gemini-4-neon` 3/5 (C2 M4 T4 S4).
 - Codex candidate live runs are deferred for this initial baseline; Codex plugin marketplace dry-preparation, deterministic controls (including blind advisory workspace isolation and semantic grading), and Codex judge routes all pass.
