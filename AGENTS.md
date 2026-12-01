@@ -33,7 +33,10 @@ with one plugin, `good-vibes-only`. Each skill is a folder in
   - Publish sanitized summary: `node evals/report.ts --manifest evals/.sevro/runs/<tag>/manifest.json`
   - Linux prerequisites for native Claude/shell sandboxes: `bubblewrap`, `socat`,
     and on Ubuntu 24.04+ with `kernel.apparmor_restrict_unprivileged_userns = 1`,
-    an `/etc/apparmor.d/bwrap` unconfined userns profile.
+    an `/etc/apparmor.d/bwrap` unconfined userns profile (on Ubuntu 26.04+,
+    disable the bundled `/etc/apparmor.d/bwrap-userns-restrict` profile via
+    `/etc/apparmor.d/disable/` so Claude's nested `apply-seccomp` sandbox keeps
+    userns capabilities).
 
 ## Ship
 

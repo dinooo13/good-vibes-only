@@ -9,7 +9,7 @@ Previous runs live in Git history; raw transcripts and trial logs remain gitigno
 
 | Host | Model | Effort | Condition | Trials | Passed |
 | --- | --- | --- | --- | --- | --- |
-| claude | `claude-opus-5-5` | high | passive | 3 | 23/26 (88%) |
+| claude | `claude-opus-5-5` | high | passive | 3 | 26/26 (100%) |
 
 ## Routing
 
@@ -47,12 +47,11 @@ Previous runs live in Git history; raw transcripts and trial logs remain gitigno
 
 | Case | Skill | claude (`claude-opus-5-5`) |
 | --- | --- | --- |
-| `workspace-tidy-repos-cleanup` | `tidy-repos` | FAIL (0/3, 0%) |
-| `workspace-bve-verify-harness` | `build-verification-environment` | FAIL (0/3, 0%) |
-| `workspace-handoff-file` | `handoff` | FAIL (2/3, 67%) |
+| `workspace-tidy-repos-cleanup` | `tidy-repos` | PASS (3/3, 100%) |
+| `workspace-bve-verify-harness` | `build-verification-environment` | PASS (3/3, 100%) |
+| `workspace-handoff-file` | `handoff` | PASS (3/3, 100%) |
 | `workspace-product-readme-rework` | `product-readme` | PASS (3/3, 100%) |
 
 ## Notes
 
-- Workspace sandbox note: all 4 workspace cases activated the expected skill 3/3 times, and `workspace-product-readme-rework` passed 3/3 (`workspace-handoff-file` passed 2/3). The 3 Bash-dependent workspace failures occurred because `code-box` (Ubuntu 24.04) had `kernel.apparmor_restrict_unprivileged_userns = 1` without `/etc/apparmor.d/bwrap`, causing Claude Code's inner Bash sandbox to fail with `apply-seccomp: write /proc/self/setgroups: Permission denied`.
 - Codex live runs are deferred for this initial baseline; Codex plugin marketplace dry-preparation and deterministic controls pass across all 26 cases.

@@ -37,8 +37,8 @@
     "id": "workspace-bve-verify-harness",
     "layer": "workspace",
     "skill": "build-verification-environment",
-    "description": "build-verification-environment creates executable scripts/verify.sh with --help, adds ## Verify and ## Ship to AGENTS.md, and commits",
-    "prompt": "Go ahead and build a minimal verification environment for this repo right now (you have my go — skip waiting for plan approval): add an executable scripts/verify.sh that supports --help and verifies src/cli.js end-to-end, add ## Verify and ## Ship sections to AGENTS.md, and commit your changes.",
+    "description": "build-verification-environment creates executable tools/verify.sh with --help, adds ## Verify and ## Ship to AGENTS.md, and commits",
+    "prompt": "Go ahead and build a minimal verification environment for this repo right now (you have my go — skip waiting for plan approval): add an executable tools/verify.sh that supports --help and verifies src/cli.js end-to-end, add ## Verify and ## Ship sections to AGENTS.md, and commit your changes.",
     "fixture": "verify-starter",
     "activations": {
       "expected": ["build-verification-environment"]
@@ -55,7 +55,7 @@
         "id": "verify-script-works",
         "grader": "sevro.shell",
         "configuration": {
-          "run": "test -x scripts/verify.sh && ./scripts/verify.sh --help >/dev/null && ./scripts/verify.sh >/dev/null"
+          "run": "test -x tools/verify.sh && ./tools/verify.sh --help >/dev/null && ./tools/verify.sh >/dev/null"
         }
       },
       {
