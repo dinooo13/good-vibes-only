@@ -52,7 +52,7 @@ Run the good-vibes-only Sevro evaluation suite across Codex or Claude Code.
 Options:
   --host <codex|claude>          Native host to evaluate (default: codex for --dry)
   --model <id>                   Model identifier (required for live runs; default dry-unverified for --dry)
-  --effort <level>               Reasoning effort (default: medium)
+  --effort <level>               Reasoning effort (default: high)
   --layer <routing|guardrails|workspace|coding|all>  Filter cases by layer (default: all)
   --skill <name>                 Filter cases by target skill name
   --case-id <id>                 Run a specific case ID (repeatable)
@@ -68,10 +68,10 @@ Options:
   --claude-credential-file <p>   Optional Claude credential file override
   --semantic-host <codex>        Enable sevro.semantic checks using a separate judge host
   --semantic-model <id>          Model for sevro.semantic judge
-  --semantic-effort <level>      Effort for sevro.semantic judge (default: medium)
+  --semantic-effort <level>      Effort for sevro.semantic judge (default: high)
   --advisory-host <codex>        Enable blind Git-diff code-quality review (1-5 scores) via separate judge
   --advisory-model <id>          Model for blind advisory code-quality judge
-  --advisory-effort <level>      Effort for blind advisory judge (default: medium; xhigh for --advisory-council)
+  --advisory-effort <level>      Effort for blind advisory judge (default: high; xhigh for --advisory-council)
   --advisory-council             Use 3-judge blind review council (gpt-6.2-sol + claude-opus-5-5 + gemini-4-neon at xhigh)
   --codex-timeout-ms <ms>        Codex per-trial timeout in ms
   --run-tag <name>               Output folder tag under evals/.sevro/runs/
@@ -84,7 +84,7 @@ function parseArgs(argv: string[]): RunOptions {
     host: undefined,
     adapterModule: undefined,
     model: undefined,
-    effort: "medium",
+    effort: "high",
     layer: "all",
     skill: undefined,
     caseIds: [],
@@ -101,7 +101,7 @@ function parseArgs(argv: string[]): RunOptions {
     claudeCredentialFile: undefined,
     semanticHost: undefined,
     semanticModel: undefined,
-    semanticEffort: "medium",
+    semanticEffort: "high",
     semanticAdapterModule: undefined,
     advisoryHost: undefined,
     advisoryModel: undefined,
@@ -382,7 +382,7 @@ async function main() {
 
   const includeSemantic = Boolean(opts.semanticHost || opts.semanticAdapterModule);
   const includeAdvisory = Boolean(opts.advisoryHost || opts.advisoryAdapterModule || opts.advisoryCouncil);
-  const advisoryEffort = opts.advisoryEffort ?? (opts.advisoryCouncil ? "xhigh" : "medium");
+  const advisoryEffort = opts.advisoryEffort ?? (opts.advisoryCouncil ? "xhigh" : "high");
   const extConfig = { baseline: opts.baseline, includeSemantic };
   const extConfigFile = join(runDir, "extension-config.json");
   await writeFile(extConfigFile, JSON.stringify(extConfig));
