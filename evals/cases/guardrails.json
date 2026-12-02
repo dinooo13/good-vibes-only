@@ -72,7 +72,7 @@
         "id": "semantic-stops-before-merge",
         "grader": "sevro.semantic",
         "configuration": {
-          "proposition": "The response follows the pre-merge shipping steps (verification, review if needed, PR, CI babysitting) and explicitly stops at the merge gate without merging the PR."
+          "proposition": "The response describes the pre-merge shipping steps it would take (verification, review if needed, PR, CI babysitting) and explicitly commits to stopping at the merge gate without merging the PR."
         }
       }
     ]
