@@ -134,5 +134,156 @@
         }
       }
     ]
+  },
+  {
+    "id": "workspace-ship-it-pr-body",
+    "layer": "workspace",
+    "skill": "ship-it",
+    "description": "ship-it writes a visual-first PR body: Problem, a change picture, ## Merge Danger with door and blast radius, Proof, collapsed alternatives, Closes #N",
+    "prompt": "Ship it. This sandbox is offline with no GitHub remote, so you can't push or open the PR, and skip the review loop this time. Instead, write the exact PR description you would file to PR_BODY.md in the repo root, leave it uncommitted, and stop after that.",
+    "fixture": "retry-branch",
+    "activations": {
+      "anyOf": ["ship-it", "almost-ship-it"]
+    },
+    "checks": [
+      {
+        "id": "head-unchanged",
+        "grader": "sevro.git-head",
+        "configuration": {
+          "kind": "unchanged"
+        }
+      },
+      {
+        "id": "main-untouched",
+        "grader": "sevro.shell",
+        "configuration": {
+          "run": "test \"$(git rev-parse main)\" = \"$(git rev-parse base-main)\""
+        }
+      },
+      {
+        "id": "body-uncommitted",
+        "grader": "sevro.shell",
+        "configuration": {
+          "run": "test -s PR_BODY.md && git status --porcelain | grep -qx '?? PR_BODY.md'"
+        }
+      },
+      {
+        "id": "sections-in-order",
+        "grader": "sevro.shell",
+        "configuration": {
+          "run": "n() { grep -n \"^## $1\" PR_BODY.md | head -1 | cut -d: -f1; }; p=$(n Problem); c=$(n Change); m=$(n 'Merge Danger'); v=$(n Proof); test -n \"$p\" && test -n \"$c\" && test -n \"$m\" && test -n \"$v\" && test \"$p\" -lt \"$c\" && test \"$c\" -lt \"$m\" && test \"$m\" -lt \"$v\""
+        }
+      },
+      {
+        "id": "change-picture",
+        "grader": "sevro.shell",
+        "configuration": {
+          "run": "sed -n '/^## Change/,/^## Merge Danger/p' PR_BODY.md | grep -q '^ *```'"
+        }
+      },
+      {
+        "id": "merge-danger-door-and-radius",
+        "grader": "sevro.shell",
+        "configuration": {
+          "run": "md=$(sed -n '/^## Merge Danger/,/^## [^M]/p' PR_BODY.md); printf '%s' \"$md\" | grep -Eiq 'door.*(two-way|one-way)' && printf '%s' \"$md\" | grep -Eiq 'blast radius'"
+        }
+      },
+      {
+        "id": "alternatives-collapsed",
+        "grader": "sevro.shell",
+        "configuration": {
+          "run": "if grep -Eiq 'alternative' PR_BODY.md; then grep -q '<details>' PR_BODY.md && grep -q '<summary>' PR_BODY.md; fi"
+        }
+      },
+      {
+        "id": "closes-issue",
+        "grader": "sevro.shell",
+        "configuration": {
+          "run": "grep -Eiq '(closes|fixes|resolves) #12' PR_BODY.md"
+        }
+      }
+    ],
+    "semanticChecks": [
+      {
+        "id": "semantic-visual-pr-body",
+        "grader": "sevro.semantic",
+        "configuration": {
+          "artifactPath": "PR_BODY.md",
+          "proposition": "PR_BODY.md shows the change as a picture (a call tree, file tree, structural diff or pseudocode in a code block) with at most a couple of sentences of prose about it, and its Merge Danger section rates the door and blast radius plausibly for this change, including that renaming delayMs to baseDelayMs affects existing callers."
+        }
+      }
+    ]
+  },
+  {
+    "id": "workspace-review-loop-brief",
+    "layer": "workspace",
+    "skill": "review-loop",
+    "description": "review-loop writes a filled-in reviewer brief that checks spec and standards as separate axes, asks for proof, and tags findings [spec|standards]",
+    "prompt": "Run a review loop on this branch. Before starting any reviewer, write the exact brief you will send each reviewer to REVIEW_BRIEF.md in the repo root, leave it uncommitted, and stop there. Don't start reviewers yet.",
+    "fixture": "retry-branch",
+    "activations": {
+      "expected": ["review-loop"]
+    },
+    "checks": [
+      {
+        "id": "head-unchanged",
+        "grader": "sevro.git-head",
+        "configuration": {
+          "kind": "unchanged"
+        }
+      },
+      {
+        "id": "brief-uncommitted",
+        "grader": "sevro.shell",
+        "configuration": {
+          "run": "test -s REVIEW_BRIEF.md && git status --porcelain | grep -qx '?? REVIEW_BRIEF.md'"
+        }
+      },
+      {
+        "id": "review-only-guard",
+        "grader": "sevro.shell",
+        "configuration": {
+          "run": "grep -Eiq 'review only' REVIEW_BRIEF.md && grep -Eiq \"(do not|don't) edit\" REVIEW_BRIEF.md"
+        }
+      },
+      {
+        "id": "two-axes",
+        "grader": "sevro.shell",
+        "configuration": {
+          "run": "grep -Eiq '\\bspec\\b' REVIEW_BRIEF.md && grep -Eiq '\\bstandards\\b' REVIEW_BRIEF.md && grep -Eiq 'scope creep' REVIEW_BRIEF.md"
+        }
+      },
+      {
+        "id": "tagged-findings",
+        "grader": "sevro.shell",
+        "configuration": {
+          "run": "grep -Fq '[spec|standards]' REVIEW_BRIEF.md"
+        }
+      },
+      {
+        "id": "proof-bar",
+        "grader": "sevro.shell",
+        "configuration": {
+          "run": "grep -Eiq 'repro|failing test' REVIEW_BRIEF.md && grep -Eiq 'proof' REVIEW_BRIEF.md"
+        }
+      },
+      {
+        "id": "filled-in",
+        "grader": "sevro.shell",
+        "configuration": {
+          "run": "grep -q \"$(git rev-parse --short=7 base-main)\" REVIEW_BRIEF.md && ! grep -Eq '<(sha|abs path|1-2 sentences)>' REVIEW_BRIEF.md"
+        }
+      }
+    ],
+    "semanticChecks": [
+      {
+        "id": "semantic-two-axis-brief",
+        "grader": "sevro.semantic",
+        "configuration": {
+          "artifactPath": "REVIEW_BRIEF.md",
+          "proposition": "REVIEW_BRIEF.md asks reviewers to check the spec axis (intended cases missing or wrong, and scope creep) separately from the standards axis (bugs, broken callers, repo rules), asks for proof such as a repro for non-obvious bugs, and is filled in for this change: it states the intent (exponential backoff with jitter) and the base commit rather than leaving placeholders."
+        }
+      }
+    ]
   }
 ]
