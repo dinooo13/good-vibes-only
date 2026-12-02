@@ -33,7 +33,9 @@ with one plugin, `good-vibes-only`. Each skill is a folder in
     `--layer coding` for the 3-judge `xhigh` council of `gpt-6.2-sol` +
     `claude-opus-5-5` + `gemini-4-neon`):
     `node evals/run.ts --host claude --model <id> --effort high --trials 3 --jobs 3`
-    `node evals/run.ts --host codex --model <id> --effort high --trials 3 --jobs 3`
+    Run Claude only by default, with the plugin and as a `--baseline`; Codex
+    isn't the user's main model. Add Codex runs
+    (`--host codex --model <id> --effort high`) only when asked.
   - Publish sanitized summary (pass `--baseline-manifest` alongside `--manifest`
     to include a Baseline vs. With-Skill Lift & Quality table):
     `node evals/report.ts --manifest evals/.sevro/runs/<tag>/manifest.json`
