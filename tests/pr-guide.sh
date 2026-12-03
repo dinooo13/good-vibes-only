@@ -61,6 +61,7 @@ expect "git-ro denies git show --output=x" 2 "$SDIR/git-ro.sh" "$T/ro-repo" show
 
 expect "git-ro denies --ext-diff" 2 "$SDIR/git-ro.sh" "$T/ro-repo" diff --ext-diff HEAD~1...HEAD
 expect "git-ro denies -c override" 2 "$SDIR/git-ro.sh" "$T/ro-repo" diff -c diff.external=true
+expect "git-ro denies unknown flag via allowlist" 2 "$SDIR/git-ro.sh" "$T/ro-repo" diff --unknown-future-flag HEAD~1...HEAD
 expect "git-ro denies checkout subcommand" 2 "$SDIR/git-ro.sh" "$T/ro-repo" checkout HEAD
 expect "git-ro denies reset subcommand" 2 "$SDIR/git-ro.sh" "$T/ro-repo" reset --hard
 
@@ -250,11 +251,11 @@ test("render.mjs produces safe self-contained HTML with diff links, XSS escaping
     stops: [
       {
         title: "Escape <script> titles $&",
-        summary: "Avoid <b>injection</b>.",
+        summary: "Avoid <b>injection</b> in `render.mjs`.",
         attention: { kind: "risk", note: "Watch <script>." },
         excerpts: [{ path: "src/ui.js", side: "new", start: 1, end: 2, caption: "Caption <i>raw</i>" }],
         files: [{ path: "src/other.js", note: "Note <u>raw</u>" }],
-        notes: [{ path: "src/ui.js", line: 1, title: "Escaped note", body: "Body <script>" }],
+        notes: [{ path: "src/ui.js", line: 1, title: "Escaped note", body: "Body <script> in `code`" }],
         questions: ["Does <b>escaping</b> hold?"],
       },
     ],
@@ -279,13 +280,19 @@ test("render.mjs produces safe self-contained HTML with diff links, XSS escaping
   });
 
   assert.ok(page.includes("<!doctype html>"));
-  assert.ok(page.includes("Stale guide:"));
+  assert.ok(page.includes("Written before the latest push:"));
   assert.ok(page.includes(`https://github.com/acme/demo/pull/42/files#diff-${uiHash}R1-R2`));
   assert.ok(page.includes("Escape &lt;script&gt; titles $&amp;"));
+  assert.ok(page.includes("<code>render.mjs</code>"));
+  assert.ok(page.includes("A risk to judge"));
+  assert.ok(page.includes("Look closely"));
   assert.ok(!page.includes("<img src=x onerror=alert(1)>"));
   assert.ok(page.includes("&lt;/script&gt;&lt;img"));
-  assert.ok(page.includes("note-pin"));
-  assert.ok(page.includes('event.key === "j"'));
+  assert.ok(page.includes("note-marker"));
+  assert.ok(page.includes("Notes on this stop"));
+  assert.ok(page.includes('class="file-det"'));
+  assert.ok(page.includes('id="btn-keys"'));
+  assert.ok(page.includes('key === "j"'));
   assert.ok(!/100vh/.test(page));
 });
 
@@ -363,6 +370,7 @@ chmod +x "$T/work/.git/hooks/post-checkout"
 # Stub gh CLI returning PR #7 metadata and one resolved review thread.
 cat >"$T/pr-state.env" <<EOF
 PR_HEAD_SHA="$HEAD1"
+PR_BASE_BRANCH="main"
 EOF
 cat >"$T/bin/gh" <<EOF
 #!/bin/bash
@@ -378,7 +386,7 @@ if [ "\${1:-}" = "pr" ] && [ "\${2:-}" = "view" ]; then
   "author": { "login": "alice" },
   "state": "OPEN",
   "isDraft": false,
-  "baseRefName": "main",
+  "baseRefName": "\$PR_BASE_BRANCH",
   "headRefName": "feat/tour",
   "headRefOid": "\$PR_HEAD_SHA"
 }
@@ -505,15 +513,29 @@ printf 'export const version = 3;\n' >"$T/work/version.js"
 git -C "$T/work" commit -q -am "bump version"
 git -C "$T/work" push -q origin feat/tour
 HEAD2=$(git -C "$T/work" rev-parse HEAD)
+# Also create a base2 branch at HEAD1 so we can verify mergeBase invalidation on the same headSha.
+git -C "$T/work" branch base2 "$HEAD1"
+git -C "$T/work" push -q origin base2
 git -C "$T/work" checkout -q main
-printf 'PR_HEAD_SHA="%s"\n' "$HEAD2" >"$T/pr-state.env"
+printf 'PR_HEAD_SHA="%s"\nPR_BASE_BRANCH="main"\n' "$HEAD2" >"$T/pr-state.env"
 
 prep3=$(PATH="$T/bin:$PATH" PR_GUIDE_CACHE_DIR="$T/cache" "$SDIR/prepare.sh" --repo-dir "$T/work" --remote origin 7)
 run_dir3=$(jq -r '.runDir' <<<"$prep3")
 [ "$(jq -r '.cacheStatus' <<<"$prep3")" = "stale" ] && [ "$(jq -r '.previousHeadSha' <<<"$prep3")" = "$HEAD1" ] \
   && ok "prepare.sh detects moved head as stale" \
   || nok "expected stale cache status" "$prep3"
+cp "$run_dir1/guide.raw.json" "$run_dir3/guide.raw.json"
+"$SDIR/normalize.mjs" --guide "$run_dir3/guide.raw.json" --change "$run_dir3/change.json" --context "$run_dir3/context.json" --out "$run_dir3/guide.json" >/dev/null
 expect "cleanup.sh cleans second worktree" 0 "$SDIR/cleanup.sh" "$run_dir3"
+
+# Retarget PR base branch (mergeBase moves from main to HEAD1 while headSha stays HEAD2) -> stale, not hit!
+printf 'PR_HEAD_SHA="%s"\nPR_BASE_BRANCH="base2"\n' "$HEAD2" >"$T/pr-state.env"
+prep4=$(PATH="$T/bin:$PATH" PR_GUIDE_CACHE_DIR="$T/cache" "$SDIR/prepare.sh" --repo-dir "$T/work" --remote origin 7)
+run_dir4=$(jq -r '.runDir' <<<"$prep4")
+[ "$(jq -r '.cacheStatus' <<<"$prep4")" = "stale" ] && [ "$run_dir4" != "$run_dir3" ] \
+  && ok "prepare.sh invalidates cache when mergeBase changes on same headSha" \
+  || nok "expected mergeBase change to mark cache stale" "$prep4"
+expect "cleanup.sh cleans third worktree" 0 "$SDIR/cleanup.sh" "$run_dir4"
 [ -z "$(git -C "$T/work" for-each-ref refs/gvo/pr-guide/)" ] && ok "no temporary refs leaked" || nok "temporary refs leaked"
 
 echo "$pass passed, $fail failed"

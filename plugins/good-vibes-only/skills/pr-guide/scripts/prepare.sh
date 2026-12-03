@@ -157,55 +157,12 @@ fi
 
 cache_root=${PR_GUIDE_CACHE_DIR:-$HOME/.cache/good-vibes-only/pr-guide}
 pr_cache_dir="$cache_root/$owner/$repo/$pr_number"
-if [ -z "$out_dir" ]; then
-  out_dir="$pr_cache_dir/$head_sha"
-fi
 
 previous_head_sha=""
+previous_merge_base=""
 if [ -f "$pr_cache_dir/latest.json" ]; then
   previous_head_sha=$(jq -r '.headSha // ""' "$pr_cache_dir/latest.json" 2>/dev/null || true)
-fi
-
-if [ "$force" -eq 0 ] && [ -f "$out_dir/guide.json" ] && [ -f "$out_dir/context.json" ] && [ -f "$out_dir/diff.patch" ]; then
-  jq -n \
-    --arg cacheStatus "hit" \
-    --arg owner "$owner" \
-    --arg repo "$repo" \
-    --argjson number "$pr_number" \
-    --arg url "$pr_url" \
-    --arg headSha "$head_sha" \
-    --arg previousHeadSha "$previous_head_sha" \
-    --arg runDir "$out_dir" \
-    --arg cacheDir "$pr_cache_dir" \
-    --arg contextPath "$out_dir/context.json" \
-    --arg changePath "$out_dir/change.json" \
-    --arg diffPath "$out_dir/diff.patch" \
-    --arg guidePath "$out_dir/guide.json" \
-    --arg htmlPath "$out_dir/guide.html" \
-    '{
-      cacheStatus: $cacheStatus,
-      stale: false,
-      owner: $owner,
-      repo: $repo,
-      number: $number,
-      url: $url,
-      headSha: $headSha,
-      previousHeadSha: (if $previousHeadSha == "" then null else $previousHeadSha end),
-      runDir: $runDir,
-      cacheDir: $cacheDir,
-      worktreeDir: null,
-      contextPath: $contextPath,
-      changePath: $changePath,
-      diffPath: $diffPath,
-      guidePath: $guidePath,
-      htmlPath: $htmlPath
-    }'
-  exit 0
-fi
-
-cache_status="miss"
-if [ -n "$previous_head_sha" ] && [ "$previous_head_sha" != "$head_sha" ]; then
-  cache_status="stale"
+  previous_merge_base=$(jq -r '.mergeBase // ""' "$pr_cache_dir/latest.json" 2>/dev/null || true)
 fi
 
 # Match a local remote to owner/repo unless --remote was passed explicitly.
@@ -246,7 +203,7 @@ else
   fi
 fi
 
-# Clean up temporary refs, scratch files, and worktree if preparation fails.
+# Clean up temporary refs, scratch files, and worktree if preparation fails or hits cache.
 cleanup_on_err=1
 run_id="$$-$(date +%s)-$(od -An -tx1 -N4 /dev/urandom | tr -d ' \n')"
 base_ref="refs/gvo/pr-guide/${run_id}/base"
@@ -291,15 +248,71 @@ if ! git -C "$repo_dir" cat-file -e "${head_sha}^{commit}" 2>/dev/null; then
   exit 1
 fi
 
-worktree_parent=$(mktemp -d "${TMPDIR:-/tmp}/pr-guide-wt.XXXXXX")
-worktree_dir="$worktree_parent/checkout"
-git -C "$repo_dir" -c core.hooksPath=/dev/null worktree add --detach --quiet "$worktree_dir" "$head_sha"
-
-merge_base=$(git -C "$worktree_dir" merge-base "$base_ref" HEAD)
+merge_base=$(git -C "$repo_dir" merge-base "$base_ref" "$head_sha")
 if [ -z "$merge_base" ]; then
   echo "prepare.sh: could not compute merge-base between $base_branch and $head_sha" >&2
   exit 1
 fi
+
+# Key cache by both head SHA and merge-base so a changed base branch invalidates cache.
+if [ -z "$out_dir" ]; then
+  out_dir="$pr_cache_dir/${head_sha}-${merge_base:0:12}"
+fi
+
+if [ "$force" -eq 0 ] && [ -f "$out_dir/guide.json" ] && [ -f "$out_dir/context.json" ] && [ -f "$out_dir/diff.patch" ]; then
+  # Leave cleanup_on_err=1 so on_exit removes the temporary fetch refs cleanly.
+  jq -n \
+    --arg cacheStatus "hit" \
+    --arg owner "$owner" \
+    --arg repo "$repo" \
+    --argjson number "$pr_number" \
+    --arg url "$pr_url" \
+    --arg headSha "$head_sha" \
+    --arg mergeBase "$merge_base" \
+    --arg previousHeadSha "$previous_head_sha" \
+    --arg previousMergeBase "$previous_merge_base" \
+    --arg runDir "$out_dir" \
+    --arg cacheDir "$pr_cache_dir" \
+    --arg contextPath "$out_dir/context.json" \
+    --arg changePath "$out_dir/change.json" \
+    --arg diffPath "$out_dir/diff.patch" \
+    --arg guidePath "$out_dir/guide.json" \
+    --arg htmlPath "$out_dir/guide.html" \
+    '{
+      cacheStatus: $cacheStatus,
+      stale: false,
+      owner: $owner,
+      repo: $repo,
+      number: $number,
+      url: $url,
+      headSha: $headSha,
+      mergeBase: $mergeBase,
+      previousHeadSha: (if $previousHeadSha == "" then null else $previousHeadSha end),
+      previousMergeBase: (if $previousMergeBase == "" then null else $previousMergeBase end),
+      runDir: $runDir,
+      cacheDir: $cacheDir,
+      worktreeDir: null,
+      contextPath: $contextPath,
+      changePath: $changePath,
+      diffPath: $diffPath,
+      guidePath: $guidePath,
+      htmlPath: $htmlPath
+    }'
+  exit 0
+fi
+
+cache_status="miss"
+if [ -n "$previous_head_sha" ]; then
+  if [ "$previous_head_sha" != "$head_sha" ]; then
+    cache_status="stale"
+  elif [ -n "$previous_merge_base" ] && [ "$previous_merge_base" != "$merge_base" ]; then
+    cache_status="stale"
+  fi
+fi
+
+worktree_parent=$(mktemp -d "${TMPDIR:-/tmp}/pr-guide-wt.XXXXXX")
+worktree_dir="$worktree_parent/checkout"
+git -C "$repo_dir" -c core.hooksPath=/dev/null worktree add --detach --quiet "$worktree_dir" "$head_sha"
 
 # Fetch resolved or outdated review threads via GraphQL (best-effort).
 # shellcheck disable=SC2016

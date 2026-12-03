@@ -607,12 +607,21 @@ function main() {
     const context = JSON.parse(readFileSync(args.context, "utf8"));
     const generatedAt = new Date().toISOString();
     if (context.headSha) normalized.headSha = context.headSha;
+    if (context.mergeBase) normalized.mergeBase = context.mergeBase;
     normalized.generatedAt = generatedAt;
     if (context.cacheDir && context.headSha) {
       mkdirSync(context.cacheDir, { recursive: true });
       writeFileSync(
         join(context.cacheDir, "latest.json"),
-        `${JSON.stringify({ headSha: context.headSha, generatedAt }, null, 2)}\n`,
+        `${JSON.stringify(
+          {
+            headSha: context.headSha,
+            mergeBase: context.mergeBase || null,
+            generatedAt,
+          },
+          null,
+          2,
+        )}\n`,
         "utf8",
       );
     }
