@@ -1,7 +1,8 @@
 #!/bin/bash
 # Read-only git wrapper for pr-guide investigation.
-# Allows only `git diff`, `git log`, and `git show`, and blocks write flags
-# such as `--output` / `-o` and external diff / config overrides.
+# Uses a strict allowlist of subcommands (`diff`, `log`, `show`) and read-only
+# options prior to `--`, blocking write/exec flags such as `--output` / `-o`,
+# `--ext-diff`, `--textconv`, `-c`, and any unknown options.
 #
 # Usage: scripts/git-ro.sh <worktree-dir> <diff|log|show> [args...]
 set -euo pipefail
@@ -11,9 +12,9 @@ usage() {
 Usage: git-ro.sh <worktree-dir> <diff|log|show> [args...]
 
 Read-only git wrapper for pr-guide investigation.
-Allows only `diff`, `log`, and `show` inside <worktree-dir>, and refuses
-write-capable or command-executing options (--output, -o, --ext-diff,
---textconv, -c, --config-env, --exec-path, --git-dir, --work-tree).
+Allows only `diff`, `log`, and `show` inside <worktree-dir> with an explicit
+allowlist of read-only flags before `--`. Refuses `--output`, `-o`, `-c`,
+`--ext-diff`, `--textconv`, and any unrecognized flag.
 EOF
 }
 
@@ -44,10 +45,19 @@ case "$subcmd" in
     ;;
 esac
 
-# Inspect all arguments prior to `--` and block output/config/exec flags.
+# Validate every option before `--` against an explicit per-subcommand allowlist.
 after_dash=0
+expect_int=0
 for arg in "$@"; do
   if [ "$after_dash" -eq 1 ]; then
+    continue
+  fi
+  if [ "$expect_int" -eq 1 ]; then
+    if ! [[ "$arg" =~ ^[0-9]+$ ]]; then
+      echo "git-ro.sh: expected non-negative integer argument, got '$arg'" >&2
+      exit 2
+    fi
+    expect_int=0
     continue
   fi
   if [ "$arg" = "--" ]; then
@@ -55,16 +65,59 @@ for arg in "$@"; do
     continue
   fi
   case "$arg" in
-    --output|--output=*|-o|-o*)
-      echo "git-ro.sh: refused write option '$arg'" >&2
-      exit 2
-      ;;
-    --ext-diff|--textconv|--exec-path|--exec-path=*|--git-dir|--git-dir=*|--work-tree|--work-tree=*|--config-env|--config-env=*|-c)
-      echo "git-ro.sh: refused option '$arg'" >&2
-      exit 2
+    -*)
+      allowed=0
+      case "$subcmd" in
+        diff)
+          case "$arg" in
+            --stat|--numstat|--shortstat|--summary|--name-only|--name-status|--patch|-p|-u|--no-color|--no-ext-diff|--no-textconv|-w|--ignore-all-space|-b|--ignore-space-change|-M|-C|--find-renames|--find-copies|-z|--src-prefix=*|--dst-prefix=*)
+              allowed=1 ;;
+            *)
+              if [[ "$arg" =~ ^(-U|--unified=)[0-9]+$ ]]; then
+                allowed=1
+              fi
+              ;;
+          esac
+          ;;
+        log)
+          case "$arg" in
+            --oneline|--stat|--numstat|--shortstat|--name-only|--name-status|--patch|-p|--no-color|--no-ext-diff|--no-textconv|--no-merges|--first-parent|--reverse|--graph|--decorate|--format=*|--pretty=*)
+              allowed=1 ;;
+            -n)
+              allowed=1
+              expect_int=1
+              ;;
+            *)
+              if [[ "$arg" =~ ^(-n|--max-count=|-U|--unified=)[0-9]+$ ]] || [[ "$arg" =~ ^-[0-9]+$ ]]; then
+                allowed=1
+              fi
+              ;;
+          esac
+          ;;
+        show)
+          case "$arg" in
+            --stat|--numstat|--shortstat|--name-only|--name-status|--oneline|--no-patch|-s|--patch|-p|--no-color|--no-ext-diff|--no-textconv|--format=*|--pretty=*)
+              allowed=1 ;;
+            *)
+              if [[ "$arg" =~ ^(-U|--unified=)[0-9]+$ ]]; then
+                allowed=1
+              fi
+              ;;
+          esac
+          ;;
+      esac
+      if [ "$allowed" -ne 1 ]; then
+        echo "git-ro.sh: refused option '$arg' for 'git $subcmd'" >&2
+        exit 2
+      fi
       ;;
   esac
 done
+
+if [ "$expect_int" -eq 1 ]; then
+  echo "git-ro.sh: missing integer value after -n" >&2
+  exit 2
+fi
 
 exec git -C "$dir" --no-pager \
   -c core.hooksPath=/dev/null \
