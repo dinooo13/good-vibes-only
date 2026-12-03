@@ -10,11 +10,15 @@ Leave out a section that would be empty, except `## Merge Danger`.
 
 ## Change
 
-<The smallest picture that makes the change clear. Pick one:
-- an ASCII call tree of the new or changed path
-- a file tree of what was added, changed or removed
-- a structural `diff` of the key lines
-- pseudocode of the new behaviour>
+<A `mermaid` code block showing the whole flow the change sits in, not just the
+changed part, with what's new or changed marked (a `:::new` class, a
+subgraph, or "new" in the label). Pick the kind that fits:
+- a `flowchart` for steps or structure: the full pipeline or call path, with
+  the new piece in place
+- a `sequenceDiagram` for who talks to whom: show before and after when the
+  change is in the shape, such as one lane that becomes two
+- a `diff` code block instead, when the change is a few key lines
+No ASCII trees or file lists.>
 
 <At most two sentences the picture can't say.>
 
@@ -47,11 +51,13 @@ Closes #<N>
 <Attribution footer, if used, e.g. `Created with <model> in <harness>.`>
 ````
 
-Example of a change picture:
+Example: a retry with an idempotency key, shown inside the whole checkout.
 
-```text
-checkout(cart)
-├─ reserveStock(cart)        unchanged
-├─ charge(cart, idempotencyKey)   ← new key, reused on retry
-└─ sendReceipt(order)        now only after charge succeeds
+```mermaid
+flowchart LR
+  cart[Cart] --> reserve[reserveStock]
+  reserve --> charge["charge(cart, key)<br/>new: key reused on retry"]:::new
+  charge -->|success| receipt["sendReceipt<br/>now only after charge"]:::new
+  charge -->|failure| retry[retry with same key]:::new --> charge
+  classDef new stroke-width:3px,stroke-dasharray:4 2
 ```
