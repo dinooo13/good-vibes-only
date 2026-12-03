@@ -80,7 +80,7 @@ Every skill works in a standalone session and upgrades automatically when [T3 Co
 | Web verification (`verify`, `web-quality`) | `playwright-cli` | Shared T3 preview browser (`preview_*`) |
 | Simulators and emulators (`verify`) | Project CLI tools | T3 Device panel (`device_*`) |
 | Morning digest (`project-digest`) | Structured Markdown | Rendered HTML page inline in the thread, plus scheduled runs |
-| PR tour (`pr-guide`) | Self-contained HTML file path (plus optional `--post` PR comment) | Interactive HTML page inline in the thread (plus optional `--post` PR comment) |
+| PR tour (`pr-guide`) | Self-contained HTML file path | Interactive HTML page inline in the thread |
 
 ## Prerequisites
 

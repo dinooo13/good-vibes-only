@@ -4,9 +4,8 @@
 #   - --help on every script
 #   - read-only git guard (including denied `git diff --output=x` and `-o`)
 #   - normalize.mjs (hunk clamping, merging, 25-line cap, note pruning, coverage)
-#   - render-md.mjs (diff links, copyable question blocks, stale header, 65,536-char fallback)
-#   - render.mjs (HTML rendering, XSS escaping, stale banner, j/k controls)
-#   - prepare.sh + cleanup.sh lifecycle (hooks disabled, settled threads, cache hit/stale)
+#   - render.mjs (HTML rendering, diff links, XSS escaping, stale banner, j/k controls)
+#   - prepare.sh + cleanup.sh lifecycle (hooks disabled, settled threads, base-ref prefs, cache hit/stale)
 #
 # Usage: tests/pr-guide.sh
 set -uo pipefail
@@ -23,7 +22,7 @@ expect() { local name=$1 want=$2; shift 2; "$@" >"$T/out" 2>&1; local got=$?
   if [ "$got" = "$want" ]; then ok "$name"; else nok "$name" "exit $got, want $want: $(cat "$T/out")"; fi; }
 
 # 1. --help on every script
-for script in prepare.sh cleanup.sh git-ro.sh normalize.mjs render.mjs render-md.mjs; do
+for script in prepare.sh cleanup.sh git-ro.sh normalize.mjs render.mjs; do
   expect "$script --help exits 0" 0 "$SDIR/$script" --help
   grep -qi "usage:" "$T/out" && ok "$script --help prints usage" || nok "$script --help prints usage" "$(cat "$T/out")"
 done
@@ -65,7 +64,7 @@ expect "git-ro denies -c override" 2 "$SDIR/git-ro.sh" "$T/ro-repo" diff -c diff
 expect "git-ro denies checkout subcommand" 2 "$SDIR/git-ro.sh" "$T/ro-repo" checkout HEAD
 expect "git-ro denies reset subcommand" 2 "$SDIR/git-ro.sh" "$T/ro-repo" reset --hard
 
-# 3. Unit tests for normalize.mjs, render-md.mjs, and render.mjs
+# 3. Unit tests for normalize.mjs and render.mjs
 node --input-type=module - "$SDIR" "$T" <<'NODE' >"$T/node-out" 2>&1
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -73,7 +72,6 @@ import { pathToFileURL } from "node:url";
 
 const [scriptsDir, tmpDir] = process.argv.slice(2);
 const norm = await import(pathToFileURL(`${scriptsDir}/normalize.mjs`).href);
-const md = await import(pathToFileURL(`${scriptsDir}/render-md.mjs`).href);
 const html = await import(pathToFileURL(`${scriptsDir}/render.mjs`).href);
 
 const results = [];
@@ -236,138 +234,8 @@ test("normalizeReviewGuide clamps, merges, caps at 25 lines, prunes notes, and c
   assert.deepEqual(other.files, [{ path: "src/forgotten.js", note: "" }]);
 });
 
-test("render-md produces diff links, copyable question blocks, dynamic fences, and stale warning", () => {
-  const pathA = "docs/guide.md";
-  const pathB = "src/old.js";
-  const hashA = createHash("sha256").update(pathA, "utf8").digest("hex");
-  const hashB = createHash("sha256").update(pathB, "utf8").digest("hex");
-
-  const diffPatch = [
-    `diff --git a/${pathA} b/${pathA}`,
-    `--- a/${pathA}`,
-    `+++ b/${pathA}`,
-    "@@ -1,2 +1,4 @@",
-    " # Guide",
-    "+```js",
-    "+console.log('hi');",
-    "+```",
-    `diff --git a/${pathB} b/${pathB}`,
-    `--- a/${pathB}`,
-    "+++ /dev/null",
-    "@@ -1,2 +0,0 @@",
-    "-legacyOne();",
-    "-legacyTwo();",
-  ].join("\n");
-
-  const guide = {
-    stops: [
-      {
-        title: "Document <T> contract",
-        summary: "Updates docs and removes legacy entry.",
-        attention: { kind: "contract", note: "Public CLI flags are frozen here." },
-        excerpts: [
-          { path: pathA, side: "new", start: 2, end: 4, caption: "Embedded fence example" },
-          { path: pathB, side: "old", start: 1, end: 2, caption: "Removed helper" },
-        ],
-        files: [{ path: "README.md", note: "Add row | link" }],
-        notes: [
-          { path: pathA, line: 3, title: "Fence safety", body: "Contains backticks." },
-          { path: pathB, line: 2, title: "Old line", body: "Deleted call." },
-        ],
-        questions: ["Why embed this example?", "What replaces legacyTwo?"],
-      },
-    ],
-  };
-
-  const comment = md.renderMarkdownGuide({
-    guide,
-    context: {
-      url: "https://github.com/acme/demo/pull/42",
-      headSha: "1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      filesCount: 3,
-    },
-    diffPatch,
-    currentHeadSha: "2222222bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-    attribution: "TestBot responding on behalf of dinooo13",
-  });
-
-  assert.match(comment, /^<!-- pr-guide:sha=1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->/);
-  assert.ok(comment.includes("> [!NOTE]\n> 🤖 **TestBot responding on behalf of dinooo13**"));
-  assert.ok(comment.includes("> [!WARNING]\n> This guide was generated for `1111111`, but the PR head is now `2222222`"));
-  assert.ok(comment.includes("<details>\n<summary><strong>1. Document &lt;T&gt; contract</strong> — ⚠ contract</summary>"));
-  assert.ok(!comment.includes("<details open"));
-  assert.ok(!/<(script|style|iframe)\b/i.test(comment));
-  assert.ok(!/\b(class|style)=/i.test(comment));
-
-  // Diff links with exact sha256 hashes and R/L anchors
-  assert.ok(comment.includes(`https://github.com/acme/demo/pull/42/files#diff-${hashA}R2-R4`));
-  assert.ok(comment.includes(`https://github.com/acme/demo/pull/42/files#diff-${hashA}R3`));
-  assert.ok(comment.includes(`https://github.com/acme/demo/pull/42/files#diff-${hashB}L1-L2`));
-  assert.ok(comment.includes(`https://github.com/acme/demo/pull/42/files#diff-${hashB}L2`));
-
-  // Embedded triple backticks use a 4-backtick fence
-  assert.ok(comment.includes("````diff\n+```js"));
-  // Escaped pipe in files table
-  assert.ok(comment.includes("Add row \\| link"));
-  // Two separate copyable text blocks for the two questions
-  const textBlocks = comment.match(/```text\n[\s\S]*?\n```/g) || [];
-  assert.equal(textBlocks.length, 2);
-  assert.ok(textBlocks[0].includes("Why embed this example?"));
-  assert.ok(textBlocks[1].includes("What replaces legacyTwo?"));
-});
-
-test("render-md 65,536-char size fallback drops excerpts from last stops first and keeps links", () => {
-  const makeBigPatch = (count) => {
-    const blocks = [];
-    for (let i = 1; i <= count; i += 1) {
-      const p = `src/mod${i}.js`;
-      blocks.push(`diff --git a/${p} b/${p}`, `--- /dev/null`, `+++ b/${p}`, "@@ -0,0 +1,25 @@");
-      for (let line = 1; line <= 25; line += 1) {
-        blocks.push(`+export const val_${i}_${line} = "${"x".repeat(180)}";`);
-      }
-    }
-    return blocks.join("\n");
-  };
-
-  const stopCount = 16;
-  const diffPatch = makeBigPatch(stopCount);
-  const guide = {
-    stops: Array.from({ length: stopCount }, (_, idx) => {
-      const i = idx + 1;
-      return {
-        title: `Stop ${i}`,
-        summary: `Summary for stop ${i}.`,
-        attention: null,
-        excerpts: [{ path: `src/mod${i}.js`, side: "new", start: 1, end: 25, caption: `Excerpt ${i}` }],
-        files: [],
-        notes: [],
-        questions: [],
-      };
-    }),
-  };
-
-  const comment = md.renderMarkdownGuide({
-    guide,
-    context: {
-      url: "https://github.com/acme/demo/pull/99",
-      headSha: "abcdef0123456789abcdef0123456789abcdef01",
-      filesCount: stopCount,
-    },
-    diffPatch,
-  });
-
-  assert.ok(comment.length <= md.DEFAULT_MAX_CHARS, `expected <= 65536, got ${comment.length}`);
-  // First stop keeps its diff block; last stop had its diff block omitted while keeping its Files-tab link!
-  const firstHash = createHash("sha256").update("src/mod1.js", "utf8").digest("hex");
-  const lastHash = createHash("sha256").update(`src/mod${stopCount}.js`, "utf8").digest("hex");
-  assert.ok(comment.includes(`#diff-${firstHash}R1-R25`));
-  assert.ok(comment.includes(`#diff-${lastHash}R1-R25`));
-  assert.ok(comment.includes("export const val_1_1 ="));
-  assert.ok(!comment.includes(`export const val_${stopCount}_1 =`));
-  assert.ok(comment.includes("_(excerpt omitted for size)_"));
-});
-
-test("render.mjs produces safe self-contained HTML with XSS escaping and j/k controls", () => {
+test("render.mjs produces safe self-contained HTML with diff links, XSS escaping, and j/k controls", () => {
+  const uiHash = createHash("sha256").update("src/ui.js", "utf8").digest("hex");
   const diffPatch = [
     "diff --git a/src/ui.js b/src/ui.js",
     "--- a/src/ui.js",
@@ -412,6 +280,7 @@ test("render.mjs produces safe self-contained HTML with XSS escaping and j/k con
 
   assert.ok(page.includes("<!doctype html>"));
   assert.ok(page.includes("Stale guide:"));
+  assert.ok(page.includes(`https://github.com/acme/demo/pull/42/files#diff-${uiHash}R1-R2`));
   assert.ok(page.includes("Escape &lt;script&gt; titles $&amp;"));
   assert.ok(!page.includes("<img src=x onerror=alert(1)>"));
   assert.ok(page.includes("&lt;/script&gt;&lt;img"));
@@ -443,7 +312,7 @@ if [ "$node_rc" -ne 0 ] && [ "$fail" -eq 0 ]; then
   nok "node test runner failed" "$(cat "$T/node-out")"
 fi
 
-# 4. End-to-end offline prepare.sh + normalize.mjs + render.mjs + render-md.mjs + cleanup.sh
+# 4. End-to-end offline prepare.sh + normalize.mjs + render.mjs + cleanup.sh
 mkdir -p "$T/bin" "$T/cache"
 git init -q --bare "$T/remote.git"
 git clone -q "$T/remote.git" "$T/work" 2>/dev/null
@@ -616,14 +485,6 @@ expect "render.mjs CLI produces HTML" 0 \
   --diff "$run_dir1/diff.patch" \
   --out "$run_dir1/guide.html"
 grep -q "Parameterized greeting" "$run_dir1/guide.html" && ok "render.mjs HTML contains excerpt caption" || nok "missing caption in HTML"
-
-expect "render-md.mjs CLI produces comment Markdown" 0 \
-  "$SDIR/render-md.mjs" \
-  --guide "$run_dir1/guide.json" \
-  --context "$run_dir1/context.json" \
-  --diff "$run_dir1/diff.patch" \
-  --out "$run_dir1/comment.md"
-grep -q "<!-- pr-guide:sha=$HEAD1 -->" "$run_dir1/comment.md" && ok "render-md.mjs includes head SHA marker" || nok "missing SHA marker"
 
 # Cleanup removes worktree and temp refs, preserves cached guide artifacts, and is idempotent.
 expect "cleanup.sh removes worktree and temp refs" 0 "$SDIR/cleanup.sh" "$run_dir1"

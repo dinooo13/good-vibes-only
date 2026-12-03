@@ -45,7 +45,7 @@ jobs:
         # worktree checks that both share one lock.
         run: tests/build-verification-environment.sh
       - name: pr-guide tests
-        # Offline: normalize.mjs, render.mjs, render-md.mjs, git-ro.sh,
+        # Offline: normalize.mjs, render.mjs, git-ro.sh,
         # and prepare/cleanup lifecycle against a throwaway local git repo.
         run: tests/pr-guide.sh
       - name: Sevro eval dry-run and deterministic controls
