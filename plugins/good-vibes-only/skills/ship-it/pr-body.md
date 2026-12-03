@@ -10,19 +10,23 @@ Leave out a section that would be empty, except `## Merge Danger`.
 
 ## Change
 
-<One `mermaid` diagram per changed area, usually one and at most three. Each
-shows the whole flow the change lives in, not just the changed part, so the
-reader sees where it sits. Mark what's new or changed with the `new` class
-from the examples below. Pick the kind that fits:
-- a `flowchart` when the change adds or changes a step: draw the full cycle
-  and put the changed step in place as a subgraph with its parts inside.
-- a `sequenceDiagram` when the change is in who does what or in what order:
-  a grey `rect` with the old flow, then a green `rect` with the new one,
-  each with a `Note` saying what changed (one lane that becomes two lanes
-  that converge, say).
-- a `diff` code block instead, when the change is a few key lines.
-Put a one-line bold lead-in above each diagram naming the area. No ASCII
-trees or file lists.>
+<The visual that fits the change, one per changed area (usually one, at
+most three), each under a one-line bold lead-in naming the area. Ask what a
+reviewer needs to see, then pick:
+- UI or anything on screen: before and after screenshots, or a short
+  recording for a flow (attach them with `gh ... --attach`).
+- A step added to or changed in a flow: a `mermaid` flowchart of the whole
+  cycle with the changed step nested and highlighted in place (first
+  example below).
+- Who does what, or in what order: a `mermaid` sequence diagram with the old
+  flow and the new one side by side in time (second example below).
+- Output, a CLI, an error message or a prompt: the before and after text in
+  code blocks.
+- Data, config, a schema or a rename: a `diff` of the key lines, or a small
+  before/after table.
+- Performance or size: a table of the numbers before and after.
+Show where the change sits, not just the changed part. Leave out file lists
+and ASCII trees; the diff already shows the files.>
 
 <At most two sentences the picture can't say.>
 
@@ -55,7 +59,8 @@ Closes #<N>
 <Attribution footer, if used, e.g. `Created with <model> in <harness>.`>
 ````
 
-Example flowchart: a new step inside the full cycle, its parts nested in it.
+Two Mermaid examples, for when a diagram is the right fit. A flowchart with
+a new step inside the full cycle, its parts nested in it:
 
 ```mermaid
 flowchart LR
@@ -70,7 +75,7 @@ flowchart LR
   classDef new fill:#2da44e33,stroke:#2da44e,stroke-width:2px
 ```
 
-Example sequence diagram: one lane before, two lanes that converge after.
+A sequence diagram with one lane before and two lanes that converge after:
 
 ```mermaid
 sequenceDiagram
@@ -97,4 +102,4 @@ sequenceDiagram
   end
 ```
 
-The colours read in GitHub's light and dark themes; keep them.
+The colours read in GitHub's light and dark themes; reuse them.
