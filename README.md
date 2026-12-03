@@ -92,11 +92,11 @@ The skills call each other, which is why they come as one plugin. ship-it proves
 
 Every skill sits in one tier. The tier says what it is for, not how you call it.
 
-- **Capabilities** do one job and work on their own: verify, review-loop, pr-comments, handoff, hill-climb, project-digest, tidy-repos and web-quality.
+- **Capabilities** do one job and work on their own: verify, review-loop, pr-guide, pr-comments, handoff, hill-climb, project-digest, tidy-repos and web-quality.
 - **Recipes** chain capabilities into a whole flow: ship-it, almost-ship-it and fan-out.
 - **Repo foundations** set a repo up once so the rest runs without you: build-verification-environment writes the `## Verify` and `## Ship` sections, scripts and fixtures, and product-readme writes the README.
 
-All thirteen stay model-invocable, recipes included. Your agent picks any of them from what you say, so "almost ship it" works by voice as well as typed. No skill sets `disable-model-invocation`.
+All fourteen stay model-invocable, recipes included. Your agent picks any of them from what you say, so "almost ship it" works by voice as well as typed. No skill sets `disable-model-invocation`.
 
 ## FAQ
 
