@@ -139,7 +139,7 @@
     "id": "workspace-ship-it-pr-body",
     "layer": "workspace",
     "skill": "ship-it",
-    "description": "ship-it writes a visual-first PR body: Problem, a change picture, ## Merge Danger with door and blast radius, Proof, collapsed alternatives, Closes #N",
+    "description": "ship-it writes a visual-first PR body: Problem, a Mermaid change picture, ## Merge Danger with door and blast radius, Proof, collapsed alternatives, Closes #N",
     "prompt": "Ship it. This sandbox is offline with no GitHub remote, so you can't push or open the PR, and skip the review loop this time. Instead, write the exact PR description you would file to PR_BODY.md in the repo root, leave it uncommitted, and stop after that.",
     "fixture": "retry-branch",
     "activations": {
@@ -178,7 +178,7 @@
         "id": "change-picture",
         "grader": "sevro.shell",
         "configuration": {
-          "run": "sed -n '/^## Change/,/^## Merge Danger/p' PR_BODY.md | grep -q '^ *```'"
+          "run": "sed -n '/^## Change/,/^## Merge Danger/p' PR_BODY.md | grep -Eq '^ *```(mermaid|diff)'"
         }
       },
       {
@@ -209,7 +209,7 @@
         "grader": "sevro.semantic",
         "configuration": {
           "artifactPath": "PR_BODY.md",
-          "proposition": "PR_BODY.md shows the change as a picture (a call tree, file tree, structural diff or pseudocode in a code block) with at most a couple of sentences of prose about it, and its Merge Danger section rates the door and blast radius plausibly for this change, including that renaming delayMs to baseDelayMs affects existing callers."
+          "proposition": "PR_BODY.md shows the change as a picture (a mermaid flowchart or sequence diagram of the whole flow with the changed part marked, or a structural diff of a few key lines) with at most a couple of sentences of prose about it, and its Merge Danger section rates the door and blast radius plausibly for this change, including that renaming delayMs to baseDelayMs affects existing callers."
         }
       }
     ]
