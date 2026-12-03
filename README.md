@@ -62,7 +62,7 @@ Click a skill for what it does in detail.
 | [ship-it](plugins/good-vibes-only/skills/ship-it) | "ship it", "merge when green" | Proof, a review loop, PR, babysitting, rebase, merge, deploy, a live check, cleanup |
 | [almost-ship-it](plugins/good-vibes-only/skills/almost-ship-it) | "almost ship it", "ship it but don't merge" | All of ship-it up to the merge, then a PR ready for you to merge |
 | [review-loop](plugins/good-vibes-only/skills/review-loop) | "review loop", "council" | Fresh reviewers, round after round, until they approve |
-| [pr-guide](plugins/good-vibes-only/skills/pr-guide) | "guide me through PR 123", "PR guide" | An ordered tour of a PR as an HTML page, or a collapsible PR comment with `--post` |
+| [pr-guide](plugins/good-vibes-only/skills/pr-guide) | "guide me through PR 123", "PR guide" | An ordered tour of a PR as an interactive HTML page |
 | [verify](plugins/good-vibes-only/skills/verify) | "verify yourself" | Proof you can see: browser, simulator, the real app, the hard states |
 | [build-verification-environment](plugins/good-vibes-only/skills/build-verification-environment) | "build a verification environment" | Build script, demo mode, scripted screenshots and benchmarks, so agents check their own work |
 | [pr-comments](plugins/good-vibes-only/skills/pr-comments) | "draft a reply on the PR" | Short comments in your voice, shown as drafts before people see them |

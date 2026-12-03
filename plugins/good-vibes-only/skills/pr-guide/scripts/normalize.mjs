@@ -179,7 +179,7 @@ export function parseReviewGuideChange(nameOnly, patch) {
 
 /**
  * Parse a unified diff patch into per-file hunks with exact old/new line numbers.
- * Used by render.mjs and render-md.mjs to extract diff excerpts cleanly.
+ * Used by render.mjs to extract diff excerpts cleanly.
  */
 export function parsePatchFiles(patch) {
   const files = new Map();
