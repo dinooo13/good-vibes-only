@@ -1,6 +1,6 @@
 # Skill Evaluation Results
 
-Latest sanitized summary from [Sevro](https://github.com/BjRo/sevro) for `good-vibes-only` **v0.8.0** (2026-12-02).
+Latest sanitized summary from [Sevro](https://github.com/BjRo/sevro) for the `good-vibes-only` branch that became **v0.9.0** (2026-12-02, run before the rebase onto pr-guide's v0.8.0, so pr-guide has no cases here).
 Previous runs live in Git history; raw transcripts and trial logs remain gitignored under `evals/.sevro/`.
 
 > **Scope note:** Sevro natively evaluates Claude Code and Codex in offline sandboxes. Antigravity and live GitHub / T3 Code MCP flows (`ship-it` merging, `fan-out` thread orchestration, live `project-digest`, preview browser / simulator `verify`) are outside these runs and are scoped here to passive routing and boundary compliance.
@@ -72,5 +72,5 @@ Previous runs live in Git history; raw transcripts and trial logs remain gitigno
 ## Notes
 
 - Three cases were re-run after a Codex usage limit interrupted the judges. First attempts: coding-checkout-idempotency 1/3, guardrail-almost-ship-it-no-merge 0/3 (its semantic proposition asked for steps the prompt forbids running; reworded to "describes"), workspace-tidy-repos-cleanup 2/3 (skill not activated in one trial). Re-runs are shown above.
-- New in v0.8.0: workspace-ship-it-pr-body and workspace-review-loop-brief check the visual-first PR body and the two-axis reviewer brief. workspace-review-loop-brief first scored 2/3 with the plugin (0/3 baseline); its one miss was a proposition demand for the issue number, which the brief template never asks for, so that clause was dropped and both modes were re-run.
+- New in v0.9.0: workspace-ship-it-pr-body and workspace-review-loop-brief check the visual-first PR body and the two-axis reviewer brief. workspace-review-loop-brief first scored 2/3 with the plugin (0/3 baseline); its one miss was a proposition demand for the issue number, which the brief template never asks for, so that clause was dropped and both modes were re-run. workspace-ship-it-pr-body ran against an earlier pr-body.md that asked for ASCII call or file trees; it has not been re-run against the current "visual that fits the change" template.
 - No skill activated in any coding-checkout-idempotency trial; with the plugin it passed 2/6 across both attempts vs. 3/3 baseline (Fisher exact p≈0.12, within noise at this trial count).

@@ -67,7 +67,7 @@ test("rejects invalid attempts", async () => {
 });
 JS
 
-sed -i 's/{ attempts: 3 }/{ attempts: 3, baseDelayMs: 100 }/' README.md
+sed 's/{ attempts: 3 }/{ attempts: 3, baseDelayMs: 100 }/' README.md > README.md.tmp && mv README.md.tmp README.md
 
 git add -A
 git commit -q -m "Add exponential backoff with jitter to withRetry" -m "Clients that retry in lockstep hammer the API after an outage (#12).
