@@ -44,6 +44,10 @@ jobs:
         # Offline: locks live in a temp dir, and a throwaway repo with a
         # worktree checks that both share one lock.
         run: tests/build-verification-environment.sh
+      - name: pr-guide tests
+        # Offline: normalize.mjs, render.mjs, render-md.mjs, git-ro.sh,
+        # and prepare/cleanup lifecycle against a throwaway local git repo.
+        run: tests/pr-guide.sh
       - name: Sevro eval dry-run and deterministic controls
         # Free, no model credentials: validates plugin mounts for Codex and
         # Claude, case schemas, extension grading, and isolated shell/git-head
