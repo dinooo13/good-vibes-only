@@ -14,9 +14,10 @@ their `name`, `version` and `description` in sync.
 ```
 scripts/check-plugins.sh                 # manifests, marketplaces and skills
 tests/build-verification-environment.sh  # offline tests for lock.sh
+tests/pr-guide.sh                        # offline tests for pr-guide scripts
 ```
 
-CI runs both, plus ShellCheck on every `*.sh`, Claude Code's plugin validator
+CI runs all three, plus ShellCheck on every `*.sh`, Claude Code's plugin validator
 and Antigravity's plugin validator.
 
 ## README screenshots

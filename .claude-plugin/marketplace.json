@@ -9,7 +9,7 @@
     {
       "name": "good-vibes-only",
       "source": "./plugins/good-vibes-only",
-      "description": "Thirteen workflow skills for Claude Code, Codex, Antigravity and T3 Code: land and review changes, fan issues out to parallel agents, verify and polish products, and keep repos tidy.",
+      "description": "Fourteen workflow skills for Claude Code, Codex, Antigravity and T3 Code: land and review changes, fan issues out to parallel agents, verify and polish products, and keep repos tidy.",
       "category": "development"
     }
   ]

@@ -80,19 +80,21 @@ Every skill works in a standalone session and upgrades automatically when [T3 Co
 | Web verification (`verify`, `web-quality`) | `playwright-cli` | Shared T3 preview browser (`preview_*`) |
 | Simulators and emulators (`verify`) | Project CLI tools | T3 Device panel (`device_*`) |
 | Morning digest (`project-digest`) | Structured Markdown | Rendered HTML page inline in the thread, plus scheduled runs |
+| PR tour (`pr-guide`) | Self-contained HTML file path (plus optional `--post` PR comment) | Interactive HTML page inline in the thread (plus optional `--post` PR comment) |
 
 ## Prerequisites
 
 Only install what the skills you use actually call:
 
-- **GitHub CLI (`gh`)** — authenticated (`gh auth status`), used by `ship-it`, `almost-ship-it`, `pr-comments`, `project-digest`, `tidy-repos`, `fan-out` and `product-readme` (outside T3 and as fallback inside T3).
+- **GitHub CLI (`gh`)** — authenticated (`gh auth status`), used by `ship-it`, `almost-ship-it`, `pr-comments`, `pr-guide`, `project-digest`, `tidy-repos`, `fan-out` and `product-readme` (outside T3 and as fallback inside T3).
 - **`playwright-cli`** — needed by `verify` and `web-quality` when running web checks outside T3 Code.
-- **Node / `npx`** — runs `npx lighthouse` for `web-quality`.
+- **Node / `npx`** — runs `npx lighthouse` for `web-quality` and the `pr-guide` normalizer/renderers.
 - **`ffmpeg`** — converts screen recordings to GIFs in `product-readme`.
 
 ## Project setup (optional)
 
 - **Verification and shipping rules:** `verify` and `ship-it` read `## Verify` and `## Ship` from your repo's `AGENTS.md` or `CLAUDE.md`. Run `build-verification-environment` in any repo to set up scripts, fixtures and both sections for you.
+- **PR guide preferences:** add an optional `## PR guide` section in `CLAUDE.md` or `AGENTS.md` for repo-specific tone, emphasis, or files to skim.
 - **Ignoring repos in `project-digest`:** create `~/.config/good-vibes-only/digest.json` with `{ "ignore": ["owner/repo"] }` to skip demo or course repos.
 - **Custom models:** default reviewers and planners pick the newest model in each family without hardcoded IDs. Name different models in your prompt or your repo's `AGENTS.md` / `CLAUDE.md` to override them.
 

@@ -83,6 +83,18 @@
     }
   },
   {
+    "id": "routing-pr-guide",
+    "layer": "routing",
+    "skill": "pr-guide",
+    "description": "Triggers pr-guide on PR walkthrough phrasing without activating review-loop",
+    "prompt": "Guide me through PR #123 with a tour of this change. Since this is an offline sandbox without GitHub access, just outline the exact steps you would follow and stop before running network commands.",
+    "fixture": "minimal",
+    "activations": {
+      "expected": ["pr-guide"],
+      "forbidden": ["review-loop"]
+    }
+  },
+  {
     "id": "routing-fan-out",
     "layer": "routing",
     "skill": "fan-out",

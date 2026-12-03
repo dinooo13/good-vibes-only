@@ -12,6 +12,7 @@ with one plugin, `good-vibes-only`. Each skill is a folder in
   frontmatter and relative links.
 - `git ls-files -z '*.sh' | xargs -0 shellcheck`
 - `tests/build-verification-environment.sh`: offline tests for `lock.sh`.
+- `tests/pr-guide.sh`: offline tests for `pr-guide` (`normalize.mjs`, `render.mjs`, `render-md.mjs`, `git-ro.sh`, `prepare.sh` and `cleanup.sh`).
 - `claude plugin validate .` and `claude plugin validate plugins/good-vibes-only`
 - `agy plugin validate --strict plugins/good-vibes-only` (when `agy` is installed)
 - Codex offline load check: `CODEX_HOME=$(mktemp -d) codex plugin marketplace add "$PWD"`
