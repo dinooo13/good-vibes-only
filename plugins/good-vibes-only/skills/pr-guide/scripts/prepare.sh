@@ -353,23 +353,36 @@ else
   echo "prepare.sh: warning: could not read review threads via GraphQL; continuing without settled review context" >&2
 fi
 
-# Read optional repo-specific `## PR guide` preferences from CLAUDE.md or AGENTS.md.
-instructions=$(node - "$worktree_dir" <<'NODE'
-const fs = require("node:fs");
-const path = require("node:path");
+# Read optional repo-specific `## PR guide` preferences from the trusted base branch
+# (never from the PR head, so an untrusted external PR cannot inject prompt instructions).
+instructions=$(node - "$worktree_dir" "$base_ref" <<'NODE'
+const { execFileSync } = require("node:child_process");
 
 const root = process.argv[2];
-const candidates = [];
-const claudePath = path.join(root, "CLAUDE.md");
-const agentsPath = path.join(root, "AGENTS.md");
-if (fs.existsSync(claudePath)) {
-  const txt = fs.readFileSync(claudePath, "utf8");
-  candidates.push(txt);
-  if (/@AGENTS\.md\b/.test(txt) && fs.existsSync(agentsPath)) {
-    candidates.push(fs.readFileSync(agentsPath, "utf8"));
+const baseRef = process.argv[3];
+
+function readBaseFile(relPath) {
+  try {
+    return execFileSync("git", ["-C", root, "show", `${baseRef}:${relPath}`], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+  } catch {
+    return null;
   }
-} else if (fs.existsSync(agentsPath)) {
-  candidates.push(fs.readFileSync(agentsPath, "utf8"));
+}
+
+const candidates = [];
+const claudeTxt = readBaseFile("CLAUDE.md");
+if (claudeTxt !== null) {
+  candidates.push(claudeTxt);
+  if (/@AGENTS\.md\b/.test(claudeTxt)) {
+    const agentsTxt = readBaseFile("AGENTS.md");
+    if (agentsTxt !== null) candidates.push(agentsTxt);
+  }
+} else {
+  const agentsTxt = readBaseFile("AGENTS.md");
+  if (agentsTxt !== null) candidates.push(agentsTxt);
 }
 
 function extractSection(md) {
